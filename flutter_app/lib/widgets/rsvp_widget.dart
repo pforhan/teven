@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api/api_exception.dart';
 import '../models/event.dart';
+import '../providers/auth_controller.dart';
+import '../models/permissions.dart';
 import '../providers/event_details.dart';
 import '../providers/event_list.dart';
 import '../providers/service_providers.dart';
@@ -59,6 +61,14 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
     final error = requested.whenOrNull(error: (error, stackTrace) => error);
     final readerZone =
         ref.watch(timeZoneControllerProvider).value?.effectiveZone ?? 'UTC';
+    final canRsvp = ref
+        .watch(permissionGateProvider)
+        .has(Permission.assignToEventsSelf);
+    final myOrgId = ref
+        .watch(userContextProvider)
+        ?.user
+        .organization
+        .organizationId;
 
     final events = (requested.value ?? const <EventResponse>[])
         .where((event) => !_answered.contains(event.eventId))
@@ -93,7 +103,10 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
                 _RsvpRow(
                   event: events[i],
                   readerZone: readerZone,
-                  pending: _pending.contains(events[i].eventId),
+                  enabled:
+                      !_pending.contains(events[i].eventId) &&
+                      canRsvp &&
+                      myOrgId == events[i].organization.organizationId,
                   onAnswer: (availability) => _answer(events[i], availability),
                 ),
               ],
@@ -167,13 +180,13 @@ class _RsvpRow extends StatelessWidget {
   const _RsvpRow({
     required this.event,
     required this.readerZone,
-    required this.pending,
+    required this.enabled,
     required this.onAnswer,
   });
 
   final EventResponse event;
   final String readerZone;
-  final bool pending;
+  final bool enabled;
   final ValueChanged<String> onAnswer;
 
   @override
@@ -204,7 +217,7 @@ class _RsvpRow extends StatelessWidget {
         const SizedBox(width: 12),
         RsvpButtons(
           currentAvailability: RsvpAvailability.needsAction,
-          enabled: !pending,
+          enabled: enabled,
           onSelected: onAnswer,
         ),
       ],

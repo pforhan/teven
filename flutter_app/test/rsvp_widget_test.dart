@@ -57,7 +57,7 @@ void main() {
     List<Map<String, dynamic>> requested = const [],
     StubResponse? rsvpFailure,
   }) => contextAdapter(
-    permissions: const [viewEvents],
+    permissions: const [viewEvents, 'ASSIGN_TO_EVENTS_SELF'],
     forOtherRoutes: (options) {
       if (options.method == 'GET' &&
           options.path == '/api/events/rsvps/requested') {

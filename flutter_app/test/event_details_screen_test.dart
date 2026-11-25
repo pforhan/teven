@@ -328,10 +328,7 @@ void main() {
       );
 
       // the original event details screen.
-      expect(
-        find.text("You don't have permission to RSVP to this event."),
-        findsOneWidget,
-      );
+      expect(find.text("You can't RSVP to this event."), findsOneWidget);
       expect(find.byTooltip('RSVP Yes'), findsNothing);
       expect(find.byTooltip('RSVP No'), findsNothing);
     });

@@ -59,6 +59,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   String _customerId = '';
   List<EventInventoryItem> _inventoryItems = [];
   bool _openInvitation = false;
+  bool _openVisibility = true;
   int _numberOfStaffNeeded = 0;
   List<int> _selectedUserIds = [];
   String _selectedOrganizationId = '';
@@ -247,6 +248,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         _inventoryItems = List.of(event.inventoryItems);
         _customerId = event.customer?.customerId.toString() ?? '';
         _openInvitation = event.openInvitation;
+        _openVisibility = event.openVisibility;
         _numberOfStaffNeeded = event.numberOfStaffNeeded;
         _selectedUserIds = event.rsvps.map((r) => r.userId).toList();
         _selectedOrganizationId = event.organization.organizationId.toString();
@@ -455,6 +457,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
             specificStaffIds: _selectedUserIds,
           ),
           organizationId: orgId!,
+          openVisibility: _openVisibility,
         );
         await ref.read(eventServiceProvider).createEvent(request);
         if (mounted) context.go(AppRoutes.events);
@@ -476,6 +479,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           // Organization is sent only for a global manager; null means "leave
           // it alone" to the server.
           organizationId: _canManageGlobalEvents ? orgId : null,
+          openVisibility: _openVisibility,
         );
         final updated = await ref
             .read(eventServiceProvider)
@@ -565,6 +569,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       text: '$_numberOfStaffNeeded',
     );
     bool open = _openInvitation;
+    bool visible = _openVisibility || _openInvitation;
     final selected = List<int>.of(_selectedUserIds);
     await showDialog<void>(
       context: context,
@@ -585,9 +590,27 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                   ),
                   const SizedBox(height: 8),
                   CheckboxListTile(
+                    value: visible,
+                    title: const Text('Open visibility to all staff'),
+                    subtitle: Text(
+                      open
+                          ? 'Open invitation makes this event visible to same-org staff.'
+                          : 'When off, only invited staff and event managers can see this event.',
+                    ),
+                    onChanged: open
+                        ? null
+                        : (v) => setModalState(() => visible = v ?? true),
+                  ),
+                  CheckboxListTile(
                     value: open,
                     title: const Text('Open invitation to all staff'),
-                    onChanged: (v) => setModalState(() => open = v ?? false),
+                    subtitle: const Text(
+                      'When on, same-org staff can RSVP themselves.',
+                    ),
+                    onChanged: (v) => setModalState(() {
+                      open = v ?? false;
+                      if (open) visible = true;
+                    }),
                   ),
                   const Divider(),
                   Text(
@@ -627,6 +650,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                   _numberOfStaffNeeded =
                       int.tryParse(neededController.text) ?? 0;
                   _openInvitation = open;
+                  _openVisibility = visible;
                   _selectedUserIds = List.of(selected);
                 });
                 neededController.dispose();
@@ -1138,6 +1162,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                                 const SizedBox(height: 8),
                                 Wrap(
                                   spacing: 8,
+                                  runSpacing: 8,
                                   children: [
                                     Chip(
                                       label: Text(
@@ -1149,12 +1174,30 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                                         '${_selectedUserIds.length} invited',
                                       ),
                                     ),
+                                    Chip(
+                                      label: Text(
+                                        (_openVisibility || _openInvitation)
+                                            ? 'Visibility: Open'
+                                            : 'Visibility: Closed',
+                                      ),
+                                    ),
+                                    Chip(
+                                      label: Text(
+                                        _openInvitation
+                                            ? 'Invitation: Open'
+                                            : 'Invitation: Closed',
+                                      ),
+                                    ),
                                   ],
                                 ),
-                                if (_openInvitation) ...[
-                                  const SizedBox(height: 4),
-                                  const Chip(label: Text('Open Invitation')),
-                                ],
+                                if (_openInvitation && !_openVisibility)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Open invitation makes this event visible to same-org staff.',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

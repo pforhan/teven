@@ -22,11 +22,19 @@ enum Permission {
 
   /// Allows assigning the Staff role (enforced server-side during role assignment).
   canAssignStaff('CAN_ASSIGN_STAFF'),
+
+  /// Allows viewing effectively open events within the caller's organization.
+  /// Locked-down events require an RSVP row or manage permission in scope.
   viewEventsOrganization('VIEW_EVENTS_ORGANIZATION'),
 
-  /// Allows viewing all events across organizations (route/service-scoped on server).
+  /// Allows viewing effectively open events across organizations.
+  /// Locked-down events require an RSVP row or manage permission in scope.
   viewEventsGlobal('VIEW_EVENTS_GLOBAL'),
+
+  /// Allows managing events in the caller's organization, including locked-down events.
   manageEventsOrganization('MANAGE_EVENTS_ORGANIZATION'),
+
+  /// Allows managing events across organizations, including locked-down events.
   manageEventsGlobal('MANAGE_EVENTS_GLOBAL'),
   viewCustomersOrganization('VIEW_CUSTOMERS_ORGANIZATION'),
   manageCustomersOrganization('MANAGE_CUSTOMERS_ORGANIZATION'),
@@ -42,11 +50,9 @@ enum Permission {
   /// it.
   manageCustomersGlobal('MANAGE_CUSTOMERS_GLOBAL'),
 
-  /// The permission for assigning oneself to an event — the gate behind the
-  /// RSVP buttons on the event details screen.
-  ///
-  /// The server does not check it: the RSVP route carries no permission
-  /// wrapper, so this client-side gate is the only one there is.
+  /// The permission for RSVPing oneself to a visible/joinable event in the
+  /// caller's organization. Enforced server-side on the RSVP route and mirrored
+  /// in Flutter UI.
   assignToEventsSelf('ASSIGN_TO_EVENTS_SELF'),
 
   viewInventoryOrganization('VIEW_INVENTORY_ORGANIZATION'),

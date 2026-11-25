@@ -320,12 +320,31 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final gate = ref.watch(permissionGateProvider);
-    final canManage = gate.has(Permission.manageEventsOrganization);
-    final canJoin = gate.has(Permission.assignToEventsSelf);
     final readerZone =
         ref.watch(timeZoneControllerProvider).value?.effectiveZone ?? 'UTC';
 
     final event = _event;
+    final canManageGlobal = gate.has(Permission.manageEventsGlobal);
+    final canManageOrg = gate.has(Permission.manageEventsOrganization);
+    final userContext = ref.watch(userContextProvider);
+    final canManage =
+        event != null &&
+        (canManageGlobal ||
+            (canManageOrg &&
+                event.organization.organizationId ==
+                    userContext?.user.organization.organizationId));
+    final hasRsvpRow =
+        event != null &&
+        event.rsvps.any((r) => r.userId == userContext?.user.userId);
+    final canJoin =
+        event != null &&
+        gate.has(Permission.assignToEventsSelf) &&
+        event.organization.organizationId ==
+            userContext?.user.organization.organizationId &&
+        (event.openInvitation ||
+            event.openVisibility ||
+            hasRsvpRow ||
+            canManage);
 
     return Scaffold(
       body: SelectionArea(
@@ -942,6 +961,8 @@ class _Sidebar extends ConsumerWidget {
           onRsvp: onRsvp,
         ),
         const SizedBox(height: 16),
+        _VisibilityCard(event: event, canManage: canManage),
+        const SizedBox(height: 16),
         _RosterCard(event: event, canManage: canManage),
       ],
     );
@@ -987,7 +1008,7 @@ class _AvailabilityCard extends StatelessWidget {
               )
             else
               Text(
-                "You don't have permission to RSVP to this event.",
+                "You can't RSVP to this event.",
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.secondary,
                 ),
@@ -995,6 +1016,84 @@ class _AvailabilityCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _VisibilityCard extends StatelessWidget {
+  const _VisibilityCard({required this.event, required this.canManage});
+
+  final EventResponse event;
+  final bool canManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final effectivelyOpen = event.openVisibility || event.openInvitation;
+    return Card(
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Visibility & Invitations',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _StatusRow(
+              label: 'Visibility',
+              value: effectivelyOpen ? 'Open' : 'Closed',
+            ),
+            const SizedBox(height: 8),
+            _StatusRow(
+              label: 'Invitation',
+              value: event.openInvitation ? 'Open' : 'Closed',
+            ),
+            if (event.openInvitation && !event.openVisibility) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Open invitation makes this event visible to same-org staff.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (canManage) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () =>
+                    context.go(AppRoutes.eventEditPath(event.eventId)),
+                child: const Text('Edit settings'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+        Text(
+          value,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1063,11 +1162,13 @@ class _RosterCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _RosterSection(
-              title: 'Invited',
+              title: event.openInvitation ? 'No response' : 'Invited',
               color: theme.colorScheme.primary,
               icon: Icons.mail_outline,
               members: invited,
-              emptyMessage: 'No pending invitations.',
+              emptyMessage: event.openInvitation
+                  ? 'No staff without a response.'
+                  : 'No pending invitations.',
             ),
             const SizedBox(height: 16),
             _RosterSection(

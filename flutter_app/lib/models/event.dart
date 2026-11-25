@@ -40,6 +40,7 @@ abstract class EventResponse with _$EventResponse {
     @Default(<RsvpStatus>[]) List<RsvpStatus> rsvps,
     required OrganizationResponse organization,
     @Default(false) bool openInvitation,
+    @Default(true) bool openVisibility,
     @Default(0) int numberOfStaffNeeded,
   }) = _EventResponse;
 
@@ -161,6 +162,7 @@ abstract class CreateEventRequest with _$CreateEventRequest {
     int? customerId,
     @Default(_noStaffInvites) StaffInviteDetails staffInvites,
     required int organizationId,
+    @Default(true) bool openVisibility,
   }) = _CreateEventRequest;
 
   factory CreateEventRequest.fromJson(Map<String, dynamic> json) =>
@@ -209,6 +211,7 @@ abstract class UpdateEventRequest with _$UpdateEventRequest {
     int? customerId,
     StaffInviteDetails? staffInvites,
     int? organizationId,
+    bool? openVisibility,
   }) = _UpdateEventRequest;
 
   factory UpdateEventRequest.fromJson(Map<String, dynamic> json) =>
