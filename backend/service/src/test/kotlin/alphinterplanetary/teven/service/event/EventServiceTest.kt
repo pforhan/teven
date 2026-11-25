@@ -150,7 +150,7 @@ class EventServiceTest {
 
   @Test
   fun `get events converts a local date range into an instant range in the requested zone`() = runBlocking {
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     val result =
@@ -180,13 +180,16 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
 
   @Test
   fun `get events converts a Pacific Auckland date range so the month boundaries include the local day`() = runBlocking {
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     eventService.getEvents(
@@ -214,13 +217,16 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
 
   @Test
   fun `get events covers a 25-hour fall-back day with an exclusive end`() = runBlocking {
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     eventService.getEvents(
@@ -248,6 +254,9 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
@@ -255,7 +264,7 @@ class EventServiceTest {
   @Test
   fun `get events uses the caller organization zone when timezone is absent`() = runBlocking {
     coEvery { organizationService.getOrganizationZone(1) } returns "Europe/Berlin"
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     eventService.getEvents(
@@ -283,6 +292,9 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
@@ -290,7 +302,7 @@ class EventServiceTest {
   @Test
   fun `get events falls back to utc when timezone is absent and no organization zone applies`() = runBlocking {
     coEvery { organizationService.getOrganizationZone(1) } returns null
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     eventService.getEvents(
@@ -318,13 +330,16 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
 
   @Test
   fun `get events passes inventory filter through`() = runBlocking {
-    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
     eventService.getEvents(
@@ -353,6 +368,9 @@ class EventServiceTest {
         offset = null,
         sortBy = null,
         sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = false,
+        visibilityManagedOrganizationId = null,
       )
     }
   }
@@ -413,6 +431,122 @@ class EventServiceTest {
 
     assertNotNull(exception)
     assertEquals(BadRequestException::class.java, exception!!.javaClass)
+  }
+
+  @Test
+  fun `get event by id returns null for locked down event without rsvp or manage permission`() = runBlocking {
+    val lockedEvent = eventResponse().copy(openVisibility = false, openInvitation = false)
+    coEvery { eventDao.getEventById(1) } returns lockedEvent
+    val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
+
+    val result = eventService.getEventById(viewer, 1)
+
+    assertEquals(null, result)
+  }
+
+  @Test
+  fun `get event by id returns locked down event when user has rsvp row`() = runBlocking {
+    val lockedEvent = eventResponse().copy(
+      openVisibility = false,
+      openInvitation = false,
+      rsvps = listOf(alphainterplanetary.teven.api.model.event.RsvpStatus(2, "Staff", "staff@example.com", "needs_action")),
+    )
+    coEvery { eventDao.getEventById(1) } returns lockedEvent
+    val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
+
+    val result = eventService.getEventById(viewer, 1)
+
+    assertEquals(1, result?.eventId)
+  }
+
+  @Test
+  fun `get event by id returns locked down event for org manager`() = runBlocking {
+    val lockedEvent = eventResponse().copy(openVisibility = false, openInvitation = false)
+    coEvery { eventDao.getEventById(1) } returns lockedEvent
+    val manager = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_ORGANIZATION))
+
+    val result = eventService.getEventById(manager, 1)
+
+    assertEquals(1, result?.eventId)
+  }
+
+  @Test
+  fun `rsvp to invisible locked down event returns not found`() = runBlocking {
+    val lockedEvent = eventResponse().copy(openVisibility = false, openInvitation = false)
+    coEvery { eventDao.getEventById(1) } returns lockedEvent
+    val staff = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.ASSIGN_TO_EVENTS_SELF))
+
+    val exception = runCatching { eventService.rsvpToEvent(staff, 1, 2, "accepted") }.exceptionOrNull()
+
+    assertEquals(NoSuchElementException::class.java, exception?.javaClass)
+  }
+
+  @Test
+  fun `rsvp requires assign to events self permission`() = runBlocking {
+    val event = eventResponse().copy(openVisibility = true)
+    coEvery { eventDao.getEventById(1) } returns event
+    val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
+
+    val exception = runCatching { eventService.rsvpToEvent(viewer, 1, 2, "accepted") }.exceptionOrNull()
+
+    assertEquals(IllegalAccessException::class.java, exception?.javaClass)
+  }
+
+  @Test
+  fun `rsvp succeeds for open invitation same-org user with self assign`() = runBlocking {
+    val event = eventResponse().copy(openVisibility = false, openInvitation = true)
+    coEvery { eventDao.getEventById(1) } returns event
+    coEvery { eventDao.rsvpToEvent(1, 2, "accepted") } returns event.copy(
+      rsvps = listOf(alphainterplanetary.teven.api.model.event.RsvpStatus(2, "Staff", "staff@example.com", "accepted"))
+    )
+    val staff = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.ASSIGN_TO_EVENTS_SELF))
+
+    val result = eventService.rsvpToEvent(staff, 1, 2, "accepted")
+
+    assertEquals(1, result.eventId)
+    coVerify { eventDao.rsvpToEvent(1, 2, "accepted") }
+  }
+
+  @Test
+  fun `get events restricts visibility for org viewer and allows managed org events`() = runBlocking {
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
+    val manager = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION, Permission.MANAGE_EVENTS_ORGANIZATION),
+    )
+
+    eventService.getEvents(
+      authContext = manager,
+      startDate = null,
+      endDate = null,
+      search = null,
+      limit = null,
+      offset = null,
+      sortBy = null,
+      sortOrder = "asc",
+      organizationId = null,
+      timezone = "UTC",
+    )
+
+    coVerify {
+      eventDao.getEvents(
+        organizationId = 1,
+        customerId = null,
+        inventoryId = null,
+        startInstant = null,
+        endExclusiveInstant = null,
+        search = null,
+        limit = null,
+        offset = null,
+        sortBy = null,
+        sortOrder = "asc",
+        visibilityUserId = 2,
+        visibilityRestrictToOpenOrRsvp = true,
+        visibilityManagedOrganizationId = 1,
+      )
+    }
   }
 
 }

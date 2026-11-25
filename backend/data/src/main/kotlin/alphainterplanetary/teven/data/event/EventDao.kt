@@ -24,6 +24,7 @@ import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -175,6 +176,9 @@ class EventDao {
     offset: Long?,
     sortBy: String?,
     sortOrder: String?,
+    visibilityUserId: Int? = null,
+    visibilityRestrictToOpenOrRsvp: Boolean = false,
+    visibilityManagedOrganizationId: Int? = null,
   ): PaginatedResponse<EventResponse> = dbQuery {
     val conditions = mutableListOf<Op<Boolean>>()
     organizationId?.let { conditions.add(Events.organizationId eq it) }
@@ -189,6 +193,21 @@ class EventDao {
     startInstant?.let { conditions.add(Events.startsAt greaterEq OffsetDateTime.ofInstant(it, ZoneOffset.UTC)) }
     endExclusiveInstant?.let { conditions.add(Events.startsAt less OffsetDateTime.ofInstant(it, ZoneOffset.UTC)) }
     search?.let { conditions.add(Events.title.lowerCase() like "%${it.lowercase()}%") }
+    if (visibilityRestrictToOpenOrRsvp) {
+      val userId = requireNotNull(visibilityUserId) { "visibilityUserId required when visibility is restricted" }
+      var visible: Op<Boolean> =
+        (Events.openVisibility eq true) or
+          (Events.openInvitation eq true) or
+          (
+            Events.id inSubQuery Rsvps
+              .select(Rsvps.eventId)
+              .where { Rsvps.userId eq userId }
+            )
+      visibilityManagedOrganizationId?.let { managedOrgId ->
+        visible = visible or (Events.organizationId eq managedOrgId)
+      }
+      conditions.add(visible)
+    }
 
     val baseQuery = Events innerJoin Organizations
     val query = if (conditions.isEmpty()) {

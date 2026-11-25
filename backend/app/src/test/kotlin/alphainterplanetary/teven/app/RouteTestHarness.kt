@@ -61,6 +61,12 @@ suspend fun ApplicationTestBuilder.routeTestApplication(
       exception<BadRequestException> { call, cause ->
         call.respond(HttpStatusCode.BadRequest, failure(cause.message ?: "Bad request"))
       }
+      exception<NoSuchElementException> { call, cause ->
+        call.respond(HttpStatusCode.NotFound, failure(cause.message ?: "Not found"))
+      }
+      exception<IllegalAccessException> { call, cause ->
+        call.respond(HttpStatusCode.Forbidden, failure(cause.message ?: "Forbidden"))
+      }
       exception<io.ktor.server.plugins.BadRequestException> { call, cause ->
         call.respond(HttpStatusCode.BadRequest, failure(cause.message ?: "Bad request"))
       }

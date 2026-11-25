@@ -126,9 +126,8 @@ fun Route.eventRoutes() {
 
       get("/rsvps/requested") {
         val authContext = requireAuthContext()
-        val userId = authContext.userId
 
-        val requestedRsvps = eventService.getRequestedRsvpEventsForUser(userId)
+        val requestedRsvps = eventService.getRequestedRsvpEventsForUser(authContext)
         call.respond(HttpStatusCode.OK, success(requestedRsvps))
       }
     }
@@ -150,11 +149,7 @@ fun Route.eventRoutes() {
         userId = userId,
         availability = rsvpRequest.availability,
       )
-      if (updatedEvent != null) {
-        call.respond(HttpStatusCode.OK, success(updatedEvent))
-      } else {
-        call.respond(HttpStatusCode.InternalServerError, failure("Failed to RSVP"))
-      }
+      call.respond(HttpStatusCode.OK, success(updatedEvent))
     }
   }
 }

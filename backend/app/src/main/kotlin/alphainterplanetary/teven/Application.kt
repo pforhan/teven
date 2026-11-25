@@ -83,6 +83,21 @@ fun Application.module() {
       )
     }
 
+    exception<NoSuchElementException> { call, cause ->
+      call.respond(
+        HttpStatusCode.NotFound,
+        failure(cause.message ?: "Not found")
+      )
+    }
+
+    exception<IllegalAccessException> { call, cause ->
+      cause.printStackTrace()
+      call.respond(
+        HttpStatusCode.Forbidden,
+        failure(cause.message ?: "Forbidden")
+      )
+    }
+
     exception<io.ktor.server.plugins.BadRequestException> { call, cause ->
       cause.printStackTrace()
       call.respond(

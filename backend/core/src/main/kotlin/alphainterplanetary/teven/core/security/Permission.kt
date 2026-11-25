@@ -54,22 +54,39 @@ enum class Permission {
   MANAGE_CUSTOMERS_GLOBAL,
 
   // Event Management
-  /** Allows a user to view events within their own organization. */
+  /**
+   * Allows a user to view effectively open events within their own organization.
+   * Does not grant access to locked-down events unless the user has an RSVP row
+   * or manage permission in scope.
+   */
   VIEW_EVENTS_ORGANIZATION,
 
-  /** Allows a user to create, edit, and delete events within their own organization. */
+  /**
+   * Allows a user to create, edit, delete, and view events within their own
+   * organization, including locked-down events.
+   */
   MANAGE_EVENTS_ORGANIZATION,
 
-  /** Allows a user to view all events across all organizations. Typically for Super Admins. */
+  /**
+   * Allows a user to view effectively open events across all organizations.
+   * Does not grant access to locked-down events unless the user has an RSVP row
+   * or manage permission in scope.
+   */
   VIEW_EVENTS_GLOBAL,
 
-  /** Allows a user to create, edit, and delete events across all organizations. Typically for Super Admins. */
+  /**
+   * Allows a user to create, edit, delete, and view events across all
+   * organizations, including locked-down events.
+   */
   MANAGE_EVENTS_GLOBAL,
 
   /** Allows a user to assign staff members to events within their own organization. */
   ASSIGN_STAFF_TO_EVENTS_ORGANIZATION,
 
-  /** Allows a user to assign themselves to events within their own organization. */
+  /**
+   * Allows a user to RSVP themselves to visible/joinable events within their
+   * own organization, subject to event visibility and invitation rules.
+   */
   ASSIGN_TO_EVENTS_SELF,
 
   // Inventory Management

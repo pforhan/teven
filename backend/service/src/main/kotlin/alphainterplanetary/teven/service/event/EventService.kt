@@ -67,6 +67,10 @@ class EventService(
     val endExclusiveInstant =
         endDate?.let { LocalDate.parse(it).plusDays(1).atStartOfDay(ZoneId.of(zone)).toInstant() }
 
+    val canManageAll = authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL)
+    val canManageOrg = authContext.hasPermission(Permission.MANAGE_EVENTS_ORGANIZATION)
+    val restrictToOpenOrRsvp = !canManageAll
+
     return eventDao.getEvents(
       organizationId = organizationIdToUse,
       customerId = customerId,
@@ -78,17 +82,15 @@ class EventService(
       offset = offset,
       sortBy = sortBy,
       sortOrder = sortOrder,
+      visibilityUserId = authContext.userId,
+      visibilityRestrictToOpenOrRsvp = restrictToOpenOrRsvp,
+      visibilityManagedOrganizationId = if (canManageOrg) authContext.organizationId else null,
     )
   }
 
   suspend fun getEventById(authContext: AuthContext, eventId: Int): EventResponse? {
-    val event = eventDao.getEventById(eventId)
-
-    return if (event != null && !authContext.hasPermission(Permission.VIEW_EVENTS_GLOBAL) && event.organization.organizationId != authContext.organizationId) {
-      null // Not found or not authorized
-    } else {
-      event
-    }
+    val event = eventDao.getEventById(eventId) ?: return null
+    return if (canViewEvent(authContext, event)) event else null
   }
 
   suspend fun updateEvent(
@@ -147,12 +149,25 @@ class EventService(
     eventId: Int,
     userId: Int,
     availability: String,
-  ): EventResponse? {
+  ): EventResponse {
     val event = eventDao.getEventById(eventId)
-      ?: throw IllegalArgumentException("Event not found")
+      ?: throw NoSuchElementException("Event not found")
 
-    if (!authContext.hasPermission(Permission.MANAGE_EVENTS_ORGANIZATION) && event.organization.organizationId != authContext.organizationId) {
-      throw IllegalAccessException("User not authorized to RSVP to events outside their organization")
+    if (!canViewOrJoinEvent(authContext, event)) {
+      throw NoSuchElementException("Event not found")
+    }
+
+    if (event.organization.organizationId != authContext.organizationId) {
+      throw NoSuchElementException("Event not found")
+    }
+
+    if (!authContext.hasPermission(Permission.ASSIGN_TO_EVENTS_SELF)) {
+      throw IllegalAccessException("User not authorized to RSVP to this event")
+    }
+
+    val canJoin = isEffectivelyOpen(event) || hasRsvpRow(authContext, event) || canManageEvent(authContext, event)
+    if (!canJoin) {
+      throw NoSuchElementException("Event not found")
     }
 
     val normalizedAvailability = when (availability) {
@@ -161,10 +176,45 @@ class EventService(
     }
 
     return eventDao.rsvpToEvent(eventId, userId, normalizedAvailability)
+      ?: throw NoSuchElementException("Event not found")
   }
 
-  suspend fun getRequestedRsvpEventsForUser(userId: Int): List<EventResponse> {
-    return eventDao.getRequestedRsvpEventsForUser(userId)
+  suspend fun getRequestedRsvpEventsForUser(authContext: AuthContext): List<EventResponse> {
+    return eventDao.getRequestedRsvpEventsForUser(authContext.userId)
+      .filter { canViewEvent(authContext, it) }
+  }
+
+  private fun canManageEvent(authContext: AuthContext, event: EventResponse): Boolean =
+    authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) ||
+      (
+        authContext.hasPermission(Permission.MANAGE_EVENTS_ORGANIZATION) &&
+          event.organization.organizationId == authContext.organizationId
+        )
+
+  private fun isEffectivelyOpen(event: EventResponse): Boolean =
+    event.openVisibility || event.openInvitation
+
+  private fun hasRsvpRow(authContext: AuthContext, event: EventResponse): Boolean =
+    event.rsvps.any { it.userId == authContext.userId }
+
+  private fun canViewEvent(authContext: AuthContext, event: EventResponse): Boolean {
+    if (canManageEvent(authContext, event)) return true
+
+    val sameOrg = event.organization.organizationId == authContext.organizationId
+    val hasGlobalView = authContext.hasPermission(Permission.VIEW_EVENTS_GLOBAL)
+    val hasOrgView = authContext.hasPermission(Permission.VIEW_EVENTS_ORGANIZATION)
+
+    if (!hasGlobalView && !(hasOrgView && sameOrg)) return false
+
+    if (isEffectivelyOpen(event)) return true
+
+    return hasRsvpRow(authContext, event)
+  }
+
+  private fun canViewOrJoinEvent(authContext: AuthContext, event: EventResponse): Boolean {
+    if (canManageEvent(authContext, event)) return true
+    if (event.organization.organizationId != authContext.organizationId) return false
+    return isEffectivelyOpen(event) || hasRsvpRow(authContext, event)
   }
 
   private fun resolveZone(timezone: String?): String {
