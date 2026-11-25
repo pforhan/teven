@@ -4359,3 +4359,17 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
 **Files changed (primary):** `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/event/EventServiceTest.kt`, `flutter_app/lib/core/services/list_query.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/test/inventory_details_screen_test.dart`, `FLUTTER-CONVERT.md`.
+
+---
+
+### 2026-11-25 — 10.56: open visibility and RSVP enforcement
+
+**Implemented task 10.56.** Added open visibility alongside open invitation and enforced event visibility/RSVP rules across backend and Flutter.
+
+**Backend.** Added stored `openVisibility` to `Events`, `EventResponse`, and top-level `CreateEventRequest`/`UpdateEventRequest`; mapped it through `EventDao` and seeded existing test data as visible by default. `EventService`/routes now filter event list/get/requested RSVPs by visibility, return 404 for invisible events, and enforce RSVP as same-org `ASSIGN_TO_EVENTS_SELF` plus open invitation/effective-open access, an existing RSVP row, or manager-in-scope access. Requested RSVPs are filtered through the authenticated service path. Event permission descriptions were tightened to document locked-down visibility semantics.
+
+**Flutter.** Added `openVisibility` to event models/requests and regenerated freezed/json. Event form exposes visibility and invitation controls with effective-open behavior when open invitation is enabled. Event details shows visibility/invitation status, provides a manager-only settings/edit jump, mirrors RSVP join rules, and labels open-invitation `needs_action` as "No response". `RsvpWidget` disables RSVP actions without self-assign/same-org access.
+
+**Verified:** `./teven verify-backend`, `./teven verify`.
+
+**Files changed (primary):** `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/Events.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/CreateEventRequest.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/UpdateEventRequest.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/TestDataProvider.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/models/permissions.dart`, `FLUTTER-CONVERT.md`.
