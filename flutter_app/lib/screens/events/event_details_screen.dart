@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/services/list_query.dart';
 import '../../core/theme/teven_theme.dart';
 import '../../models/customer.dart';
 import '../../models/event.dart';
@@ -17,8 +18,9 @@ import '../../providers/service_providers.dart';
 import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/confirm_dialog.dart';
-import '../../widgets/error_display.dart';
 import '../../widgets/day_events_panel.dart';
+import '../../widgets/error_display.dart';
+import '../../widgets/event_staffing_dialog.dart';
 import '../../widgets/rsvp_buttons.dart';
 
 /// One event, in full.
@@ -280,6 +282,59 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       );
   }
 
+  Future<void> _editVisibilitySettings(EventResponse event) async {
+    try {
+      final usersResp = await ref
+          .read(userServiceProvider)
+          .getAllUsers(
+            ListQuery(
+              limit: 1000,
+              organizationId: event.organization.organizationId,
+              sortBy: 'displayName',
+              sortOrder: SortOrder.asc,
+            ),
+          );
+      if (!mounted) return;
+      final result = await showEventStaffingDialog(
+        context: context,
+        openVisibility: event.openVisibility,
+        openInvitation: event.openInvitation,
+        numberOfStaffNeeded: event.numberOfStaffNeeded,
+        selectedUserIds: event.rsvps.map((r) => r.userId).toList(),
+        availableUsers: usersResp.items,
+      );
+      if (result == null || !mounted) return;
+      setState(() {
+        _submitting = true;
+        _actionError = null;
+      });
+      final updated = await ref
+          .read(eventServiceProvider)
+          .updateEvent(
+            widget.eventId,
+            UpdateEventRequest(
+              openVisibility: result.openVisibility,
+              staffInvites: StaffInviteDetails(
+                openInvitation: result.openInvitation,
+                numberOfStaffNeeded: result.numberOfStaffNeeded,
+                specificStaffIds: result.selectedUserIds,
+              ),
+            ),
+          );
+      if (!mounted) return;
+      setState(() {
+        _event = updated;
+        _myRsvpStatus = _statusOf(updated);
+        _submitting = false;
+        _actionError = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      _showRsvpSnackBar(error.message, isError: true);
+    }
+  }
+
   /// Deletes the event and leaves.
   ///
   /// The **sixth and last** of the original app's `window.confirm` delete flows,
@@ -411,6 +466,8 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                           backToDay: widget.backToDay,
                           onRsvp: (availability) =>
                               unawaited(_rsvp(availability)),
+                          onEditSettings: () =>
+                              unawaited(_editVisibilitySettings(event)),
                         );
 
                         // **`col-lg-8` / `col-lg-4`, one column below.**
@@ -915,6 +972,7 @@ class _Sidebar extends ConsumerWidget {
     required this.submitting,
     required this.backToDay,
     required this.onRsvp,
+    required this.onEditSettings,
   });
 
   final EventResponse event;
@@ -925,6 +983,7 @@ class _Sidebar extends ConsumerWidget {
   final bool submitting;
   final String? backToDay;
   final ValueChanged<String> onRsvp;
+  final VoidCallback onEditSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -961,7 +1020,11 @@ class _Sidebar extends ConsumerWidget {
           onRsvp: onRsvp,
         ),
         const SizedBox(height: 16),
-        _VisibilityCard(event: event, canManage: canManage),
+        _VisibilityCard(
+          event: event,
+          canManage: canManage,
+          onEditSettings: onEditSettings,
+        ),
         const SizedBox(height: 16),
         _RosterCard(event: event, canManage: canManage),
       ],
@@ -1021,10 +1084,15 @@ class _AvailabilityCard extends StatelessWidget {
 }
 
 class _VisibilityCard extends StatelessWidget {
-  const _VisibilityCard({required this.event, required this.canManage});
+  const _VisibilityCard({
+    required this.event,
+    required this.canManage,
+    required this.onEditSettings,
+  });
 
   final EventResponse event;
   final bool canManage;
+  final VoidCallback onEditSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -1056,16 +1124,20 @@ class _VisibilityCard extends StatelessWidget {
             if (event.openInvitation && !event.openVisibility) ...[
               const SizedBox(height: 8),
               Text(
-                'Open invitation makes this event visible to same-org staff.',
+                'Open invitation makes this event visible to staff in your organization.',
                 style: theme.textTheme.bodySmall,
               ),
             ],
             if (canManage) ...[
               const SizedBox(height: 12),
               OutlinedButton(
+                onPressed: onEditSettings,
+                child: const Text('Edit settings'),
+              ),
+              TextButton(
                 onPressed: () =>
                     context.go(AppRoutes.eventEditPath(event.eventId)),
-                child: const Text('Edit settings'),
+                child: const Text('Edit all details'),
               ),
             ],
           ],

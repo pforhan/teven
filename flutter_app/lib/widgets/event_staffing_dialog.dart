@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+
+import '../models/user.dart';
+import 'picker_fields.dart';
+
+class EventStaffingResult {
+  const EventStaffingResult({
+    required this.openVisibility,
+    required this.openInvitation,
+    required this.numberOfStaffNeeded,
+    required this.selectedUserIds,
+  });
+
+  final bool openVisibility;
+  final bool openInvitation;
+  final int numberOfStaffNeeded;
+  final List<int> selectedUserIds;
+}
+
+Future<EventStaffingResult?> showEventStaffingDialog({
+  required BuildContext context,
+  required bool openVisibility,
+  required bool openInvitation,
+  required int numberOfStaffNeeded,
+  required List<int> selectedUserIds,
+  required List<UserResponse> availableUsers,
+}) async {
+  final neededController = TextEditingController(text: '$numberOfStaffNeeded');
+  bool open = openInvitation;
+  bool visible = openVisibility || openInvitation;
+  final selected = List<int>.of(selectedUserIds);
+
+  final result = await showDialog<EventStaffingResult>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => AlertDialog(
+        title: const Text('Event Staffing'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NumberField(
+                  controller: neededController,
+                  label: 'Number of Staff Needed',
+                  onChanged: (_) {},
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  value: visible,
+                  title: const Text('Open visibility to all staff'),
+                  subtitle: Text(
+                    open
+                        ? 'Open invitation makes this event visible to same-org staff.'
+                        : 'When off, only invited staff and event managers can see this event.',
+                  ),
+                  onChanged: open
+                      ? null
+                      : (v) => setModalState(() => visible = v ?? true),
+                ),
+                CheckboxListTile(
+                  value: open,
+                  title: const Text('Open invitation to all staff'),
+                  subtitle: const Text(
+                    'When on, same-org staff can RSVP themselves.',
+                  ),
+                  onChanged: (v) => setModalState(() {
+                    open = v ?? false;
+                    if (open) visible = true;
+                  }),
+                ),
+                const Divider(),
+                Text(
+                  'Invite Specific Staff',
+                  style: Theme.of(ctx).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 200,
+                  child: ListView(
+                    children: [
+                      for (final user in availableUsers)
+                        CheckboxListTile(
+                          value: selected.contains(user.userId),
+                          title: Text(user.displayName),
+                          onChanged: (v) {
+                            setModalState(() {
+                              if (v == true) {
+                                selected.add(user.userId);
+                              } else {
+                                selected.remove(user.userId);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () {
+              final needed = int.tryParse(neededController.text) ?? 0;
+              Navigator.of(ctx).pop(
+                EventStaffingResult(
+                  openVisibility: visible,
+                  openInvitation: open,
+                  numberOfStaffNeeded: needed,
+                  selectedUserIds: List<int>.of(selected),
+                ),
+              );
+            },
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    ),
+  );
+  neededController.dispose();
+  return result;
+}
