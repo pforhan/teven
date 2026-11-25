@@ -17,4 +17,5 @@ data class UpdateEventRequest(
   val organizationId: Int? = null,
   val startsAt: String? = null,
   val timezone: String? = null,
+  val openVisibility: Boolean? = null,
 )

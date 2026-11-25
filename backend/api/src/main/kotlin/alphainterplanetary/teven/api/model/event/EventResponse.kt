@@ -21,6 +21,7 @@ data class EventResponse(
   val rsvps: List<RsvpStatus>,
   val organization: OrganizationResponse,
   val openInvitation: Boolean = false,
+  val openVisibility: Boolean = true,
   val numberOfStaffNeeded: Int = 0,
 )
 

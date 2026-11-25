@@ -271,6 +271,7 @@ suspend fun populateTestData() {
       it[customerId] = cust1Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val hedgeTrimmingEventId = Events.insert {
@@ -283,6 +284,7 @@ suspend fun populateTestData() {
       it[customerId] = cust2Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val fallCleanupEventId = Events.insert {
@@ -295,6 +297,7 @@ suspend fun populateTestData() {
       it[customerId] = cust1Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val plantingFlowersEventId = Events.insert {
@@ -307,6 +310,7 @@ suspend fun populateTestData() {
       it[customerId] = cust3Id
       it[organizationId] = org2Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val rooftopGardenEventId = Events.insert {
@@ -319,6 +323,7 @@ suspend fun populateTestData() {
       it[customerId] = cust4Id
       it[organizationId] = org2Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val soilDeliveryEventId = Events.insert {
@@ -331,6 +336,7 @@ suspend fun populateTestData() {
       it[customerId] = cust3Id
       it[organizationId] = org2Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
 
@@ -362,6 +368,7 @@ suspend fun populateTestData() {
       it[customerId] = cust1Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val fenceRepairEventId = Events.insert {
@@ -374,6 +381,7 @@ suspend fun populateTestData() {
       it[customerId] = cust2Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val mulchDeliveryEventId = Events.insert {
@@ -388,6 +396,7 @@ suspend fun populateTestData() {
       it[customerId] = cust2Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val gutterCleaningEventId = Events.insert {
@@ -400,6 +409,7 @@ suspend fun populateTestData() {
       it[customerId] = cust1Id
       it[organizationId] = org1Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val planterMaintenanceEventId = Events.insert {
@@ -412,6 +422,7 @@ suspend fun populateTestData() {
       it[customerId] = cust3Id
       it[organizationId] = org2Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
     val greenhouseRepottingEventId = Events.insert {
@@ -424,6 +435,7 @@ suspend fun populateTestData() {
       it[customerId] = cust4Id
       it[organizationId] = org2Id
       it[openInvitation] = false
+      it[openVisibility] = true
       it[numberOfStaffNeeded] = 0
     } get Events.id
 

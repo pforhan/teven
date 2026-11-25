@@ -52,6 +52,7 @@ class EventServiceTest {
               timezone = "Europe/Berlin",
             ),
         openInvitation = false,
+        openVisibility = true,
         numberOfStaffNeeded = 0,
       )
 

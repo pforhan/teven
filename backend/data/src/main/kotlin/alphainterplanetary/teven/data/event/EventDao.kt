@@ -119,6 +119,7 @@ class EventDao {
       rsvps = rsvps,
       organization = organization,
       openInvitation = row[Events.openInvitation],
+      openVisibility = row[Events.openVisibility],
       numberOfStaffNeeded = row[Events.numberOfStaffNeeded],
     )
   }
@@ -140,6 +141,7 @@ class EventDao {
       it[description] = createEventRequest.description
       it[customerId] = createEventRequest.customerId
       it[openInvitation] = createEventRequest.staffInvites.openInvitation
+      it[openVisibility] = createEventRequest.openVisibility
       it[numberOfStaffNeeded] = createEventRequest.staffInvites.numberOfStaffNeeded
       it[organizationId] = createEventRequest.organizationId
     } get Events.id
@@ -251,6 +253,7 @@ class EventDao {
       }
       updateEventRequest.description?.let { description -> it[Events.description] = description }
       updateEventRequest.customerId?.let { customerId -> it[Events.customerId] = customerId }
+      updateEventRequest.openVisibility?.let { openVisibility -> it[Events.openVisibility] = openVisibility }
       updateEventRequest.organizationId?.let { organizationId ->
         it[Events.organizationId] =
           organizationId

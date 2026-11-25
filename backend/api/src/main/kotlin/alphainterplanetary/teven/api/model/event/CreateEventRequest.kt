@@ -17,6 +17,7 @@ data class CreateEventRequest(
   val formattedAddress: String? = null,
   val description: String? = null,
   val customerId: Int? = null,
+  val openVisibility: Boolean = true,
 )
 
 @Serializable

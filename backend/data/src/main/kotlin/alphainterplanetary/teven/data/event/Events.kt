@@ -18,6 +18,7 @@ object Events : Table() {
   val customerId = integer("customer_id").references(Customers.id).nullable()
   val organizationId = integer("organization_id").references(Organizations.id)
   val openInvitation = bool("open_invitation")
+  val openVisibility = bool("open_visibility").default(true)
   val numberOfStaffNeeded = integer("number_of_staff_needed")
   val durationMinutes = integer("duration_minutes").default(120)
 
