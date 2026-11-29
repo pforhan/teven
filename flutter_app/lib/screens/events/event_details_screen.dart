@@ -302,6 +302,9 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
         numberOfStaffNeeded: event.numberOfStaffNeeded,
         selectedUserIds: event.rsvps.map((r) => r.userId).toList(),
         availableUsers: usersResp.items,
+        onEditAllDetails: () {
+          if (mounted) context.go(AppRoutes.eventEditPath(widget.eventId));
+        },
       );
       if (result == null || !mounted) return;
       setState(() {
@@ -1133,11 +1136,6 @@ class _VisibilityCard extends StatelessWidget {
               OutlinedButton(
                 onPressed: onEditSettings,
                 child: const Text('Edit settings'),
-              ),
-              TextButton(
-                onPressed: () =>
-                    context.go(AppRoutes.eventEditPath(event.eventId)),
-                child: const Text('Edit all details'),
               ),
             ],
           ],

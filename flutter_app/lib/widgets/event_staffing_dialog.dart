@@ -24,6 +24,7 @@ Future<EventStaffingResult?> showEventStaffingDialog({
   required int numberOfStaffNeeded,
   required List<int> selectedUserIds,
   required List<UserResponse> availableUsers,
+  VoidCallback? onEditAllDetails,
 }) async {
   final neededController = TextEditingController(text: '$numberOfStaffNeeded');
   bool open = openInvitation;
@@ -103,6 +104,14 @@ Future<EventStaffingResult?> showEventStaffingDialog({
           ),
         ),
         actions: [
+          if (onEditAllDetails != null)
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                onEditAllDetails();
+              },
+              child: const Text('Edit all details'),
+            ),
           FilledButton(
             onPressed: () {
               final needed = int.tryParse(neededController.text) ?? 0;
