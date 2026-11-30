@@ -70,9 +70,6 @@ class EventService {
       );
 
   /// Events awaiting this user's RSVP.
-  ///
-  /// **Undocumented** — absent from `API.md`, but implemented in
-  /// `EventRoutes`.
   Future<List<EventResponse>> getRequestedRsvps() =>
       _client.get<List<EventResponse>>(
         '/api/events/rsvps/requested',

@@ -104,7 +104,7 @@ The backend and the client cannot move independently, so the sequence is arrange
 
 ### The one deployment consideration
 
-Deployment via **Docker is sufficient** and is already how this repo works: `docker-compose.yml` builds `Dockerfile`, which bundles the compiled frontend into the backend jar's static resources (`Dockerfile:61`) and publishes one port. The Flutter rewrite only swaps the build stage (task 0.12) and does not change the deployment model.
+Deployment via **Docker is sufficient** and is already how this repo works: `../docker-compose.yml` builds `Dockerfile`, which bundles the compiled frontend into the backend jar's static resources (`Dockerfile:61`) and publishes one port. The Flutter rewrite only swaps the build stage (task 0.12) and does not change the deployment model.
 
 The one gap is **TLS**. `docker-compose.yml:25` publishes port `2022` over plain HTTP, and `flutter_secure_storage` *"only works on HTTPS or localhost environments"*. Reached from another machine, the app is neither.
 
@@ -151,8 +151,8 @@ Documented here so task 10.6 can address them. **Do not fix these during the por
 | Discrepancy | Evidence | Fix |
 |---|---|---|
 | `POST /api/users/register` documented, **does not exist** | `API.md:57` vs `app/user/UserRoutes.kt:28` | 10.6 (drop from docs) |
-| Staff endpoints documented, **do not exist** | `API.md:343-351`; staffing is via `staffInvites` on event create/update | 10.6 (drop from docs) |
-| `GET /api/events/rsvps/requested` **undocumented** but real | `app/event/EventRoutes.kt:118` | 7.10, 10.6 (document) |
+| Staff endpoints documented, **do not exist** | `API.md:343-351`; staffing is via `staffInvites` on event create/update | 10.6 (dropped from docs) |
+| `GET /api/events/rsvps/requested` **undocumented** but real | `app/event/EventRoutes.kt:118` | 7.10, 10.6 (documented) |
 | Role-assignment path is wrong | `API.md:632` says `/api/users/{userId}/roles`; actual is `/api/users/{user_id}/roles/{role_id}` (`app/role/RoleRoutes.kt:86`) | **10.16** |
 | `sortBy` ignored on `GET /api/events` | `app/event/EventRoutes.kt:80` does not read it | **10.11** |
 | Geo fields absent from docs | `latitude`/`longitude`/`formattedAddress` exist on customer/event DTOs but not in `API.md` | 10.6 (regenerate) |
@@ -182,7 +182,7 @@ Found while surveying the codebase for Phase 7A. These are not "the port did not
 
 | Discrepancy | Evidence | Fix (landed) |
 |---|---|---|
-| **The app has no time zone concept anywhere** | `events.date` and `events.time` were `varchar(255)`; `staffhours.date` and `inventoryusage.usage_date` were `varchar`; `invitations.expires_at` was `TIMESTAMP` (no zone). No `ZoneId`, `ZoneOffset`, `Clock`, `TZ` or `PGTZ` anywhere — verified by grep across `backend/`, `docker-compose.yml`, `Dockerfile` and `.env` | **7.13–7.24** |
+| **The app has no time zone concept anywhere** | `events.date` and `events.time` were `varchar(255)`; `staffhours.date` and `inventoryusage.usage_date` were `varchar`; `invitations.expires_at` was `TIMESTAMP` (no zone). No `ZoneId`, `ZoneOffset`, `Clock`, `TZ` or `PGTZ` anywhere — verified by grep across `../backend`, `docker-compose.yml`, `Dockerfile` and `.env` | **7.13–7.24** |
 | **Every date comparison is a string comparison** | `EventDao.kt:159-160` and `ReportDao.kt:33-34` compared `varchar` columns against `varchar` query parameters. Correct only because the writers emitted ISO `YYYY-MM-DD` — a different format would silently misbehave | **7.14**, **7.18** |
 | **Two independent zone defaults that agree by accident** | The JVM's zone came from `/etc/localtime` (`Etc/UTC`); the Postgres session zone came from the server default (`UTC`). Setting `TZ` on one container would have made `invitations.created_at` (Postgres) and `invitations.expires_at` (JVM clock) diverge | **7.13** |
 | **`timestamp()` is not a `timestamptz`** | `DataTypeProvider.timestampType()` delegates to `dateTimeType()`, which the Postgres provider returns as `"TIMESTAMP"` — **without** a zone. `timestampWithTimeZone()` is the one that returns `"TIMESTAMP WITH TIME ZONE"` | **7.14**, **7.18** |

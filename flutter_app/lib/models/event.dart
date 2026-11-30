@@ -126,9 +126,8 @@ abstract final class RsvpAvailability {
 
 /// How an event asks for staff.
 ///
-/// This is the **only** staffing mechanism. The staff endpoints documented in
-/// `API.md` do not exist server-side — see the backend discrepancy notes and
-/// discrepancy table.
+/// This is the **only** staffing mechanism. Staffing is expressed through
+/// `staffInvites` on event create/update.
 ///
 /// [specificStaffIds] and [openInvitation] are the two mutually-exclusive
 /// modes: invite named staff, or open it to anyone. The server accepts either

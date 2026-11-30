@@ -27,12 +27,12 @@ Task numbers are stable across all three files. Where a task below says "see the
 - **Do not modify the backend** during Phases 0–8, **except for the timezone work in Phase 7A** (7.13–7.21, 7.24). That work changes the event and invitation wire formats, which breaks the React app's event screens. The break is a known, accepted cost — see *Phase 7A* below. Everything else in the backend stays frozen until Phases 9–10, where it is called out explicitly (9.9, 10.6, 10.7).
 - **Do not plan for deployment.** Docker is the deployment mechanism and it is sufficient; do not add hosting, TLS, proxy, or CI/CD work to any task. Verification is local. The single known gap is noted under *The one deployment consideration* in `FLUTTER-CONVERT-DESIGN.md`.
 - Every task must leave the repo in a **buildable** state (`teven verify` clean).
-- One task per commit. Commit message conventions live in `AGENTS.md`; there is no commit-message tooling in this repo, and a conventional-commit prefix is optional rather than required.
+- One task per commit. Commit message conventions live in `../AGENTS.md`; there is no commit-message tooling in this repo, and a conventional-commit prefix is optional rather than required.
 - If completing a task leaves a whole phase completed (all tasks checked) then move all the completed phase to `FLUTTER-CONVERT-COMPLETED.md`
-- 2-space indentation, per `AGENTS.md`.
-- Run `dart format .` and `flutter analyze` before every commit in `flutter_app/`.
+- 2-space indentation, per `../AGENTS.md`.
+- Run `dart format .` and `flutter analyze` before every commit in `../flutter_app`.
 - New Flutter packages must be justified in the commit message.
-- **Generated code is not committed.** `*.freezed.dart` and `*.g.dart` are gitignored (`flutter_app/.gitignore`), so `dart run build_runner build` is a required setup step after every clone, not an optional one. This is a deliberate departure from the freezed default of committing generated output.
+- **Generated code is not committed.** `*.freezed.dart` and `*.g.dart` are gitignored (`../flutter_app/.gitignore`), so `dart run build_runner build` is a required setup step after every clone, not an optional one. This is a deliberate departure from the freezed default of committing generated output.
 
 ---
 
@@ -45,16 +45,16 @@ Once the Flutter web app is verified working locally against the real backend. T
 - [x] **10.3** **Delete `frontend/`.** The last commit touching it is the deletion commit.
 - [x] **10.1** Remove/inline `WEB_SOURCE` in `Dockerfile` and elsewhere -- replacing it with `flutter` the only remaining frontend.  No longer needs indirection.
 - [x] **10.4** Remove React deps, ESLint config, and node tooling references from the repo.
-- [x] **10.5** Update `AGENTS.md`, `README.md`, and `BACKEND-DESIGN.md` for Flutter conventions.
+- [x] **10.5** Update `../AGENTS.md`, `README.md`, and `BACKEND-DESIGN.md` for Flutter conventions.
 - [x] **10.6** Update `API.md` for the drift found during the port (the table in `FLUTTER-CONVERT-DESIGN.md`) — regenerate rather than hand-edit, per `build.gradle.kts:23-87`.
 - [x] **10.7** Remove dead `backend/service/geo/` code if the Flutter app does client-side geocoding, or wire up `GeoRoutes` if it does. Deleted the unused backend geo service/provider/mock, DI wiring, and `GeoLocation` model; Flutter has no client-side geocoding and launches maps from address text via `url_launcher`.
-- [x] **10.8** **Strip dangling `frontend/` references from `flutter_app/lib/`.** 10.3 deletes the directory these comments point at, leaving paths like ``frontend/src/api/apiClient.ts`` that resolve to nothing — a comment that looks like a citation a reader could follow but cannot. 10.4 covers React *dependencies* and node tooling; it does not reach prose in doc comments.
+- [x] **10.8** **Strip dangling `frontend/` references from `../flutter_app/lib`.** 10.3 deletes the directory these comments point at, leaving paths like ``frontend/src/api/apiClient.ts`` that resolve to nothing — a comment that looks like a citation a reader could follow but cannot. 10.4 covers React *dependencies* and node tooling; it does not reach prose in doc comments.
 
    Most of the current occurrences explain *why* something is shaped the way it is, and that reasoning is the durable value. Reword to keep the explanation and drop the path, file, or source type, e.g. rather than "Replaces `apiClient` in `frontend/src/api/apiClient.ts`", say "Replaces a hand-rolled `apiClient`, which wrapped `fetch`".
 
-  **The scope is much larger than the table below, which counts only the `frontend/src` occurrences.** A grep for `.ts`/`.tsx` finds **388** citations across **71 files** — 53 in `flutter_app/lib/` and 18 in `flutter_app/test/` — most of them the `Component.tsx:123` form, and `user_list_screen.dart` alone has 33. The table lists the ten `frontend/src` ones because those are the ones a reader cannot possibly reconstruct; the rest are equally dangling. **The calendar screen was swept separately**, as a demonstration of the shape, and the panel and the two event forms with it (task 7.7).
+  **The scope is much larger than the table below, which counts only the `frontend/src` occurrences.** A grep for `.ts`/`.tsx` finds **388** citations across **71 files** — 53 in `../flutter_app/lib` and 18 in `flutter_app/test/` — most of them the `Component.tsx:123` form, and `user_list_screen.dart` alone has 33. The table lists the ten `frontend/src` ones because those are the ones a reader cannot possibly reconstruct; the rest are equally dangling. **The calendar screen was swept separately**, as a demonstration of the shape, and the panel and the two event forms with it (task 7.7).
 
-  **`AGENTS.md` now carries the rule this task implements:** no TypeScript file may be named in a code comment. **Keep the reasoning, drop the path** — and the shape to aim for is the calendar screen's: "the calendar this replaced branched on the gesture", not "the React calendar at `EventCalendar.tsx:230`". The React sources stay citable in `FLUTTER-CONVERT-NOTES.md`, which is the historical record.
+  **`../AGENTS.md` now carries the rule this task implements:** no TypeScript file may be named in a code comment. **Keep the reasoning, drop the path** — and the shape to aim for is the calendar screen's: "the calendar this replaced branched on the gesture", not "the React calendar at `EventCalendar.tsx:230`". The React sources stay citable in `FLUTTER-CONVERT-NOTES.md`, which is the historical record.
 
   Known occurrences at time of writing (verify with `grep -rn 'frontend/src' flutter_app/lib/`):
 
@@ -70,7 +70,7 @@ Once the Flutter web app is verified working locally against the real backend. T
   | `models/customer.dart` | Geo fields absent from the old types |
   | `models/report.dart` | Missing `displayName` column |
 
-  Also check `frontend/public` references (favicon provenance in `web/`) and run the same grep across `flutter_app/test/`, `Dockerfile`, `docker-compose.yml`, and `./teven`.
+  Also check `frontend/public` references (favicon provenance in `web/`) and run the same grep across `../flutter_app/test`, `Dockerfile`, `docker-compose.yml`, and `./teven`.
 
 - [x] **10.9** **Make the server's error responses conform to the envelope, then remove the client's compensating branches.** The client currently carries permanent defensive code for a server inconsistency that is a two-line fix. `AuthorizationPlugin.kt:24,31` responds with a bare string while every other route uses `failure(...)`; the Flutter client therefore special-cases bare strings in `ApiClient._tryDecode` / `_NonJsonBody`.
 
@@ -126,7 +126,7 @@ Once the Flutter web app is verified working locally against the real backend. T
 
   **Routes / API.** `UserRoutes` currently has no delete. Add `DELETE /api/users/{id}` to **deactivate** (idempotent) and a **restore** action (e.g. `POST /api/users/{id}/restore`), both server-side guarded and scoped; add the list filter for super-admins. Document in `API.md` (regenerated per 10.6) and cover the route-layer validation/permission behavior (10.23 notes the app lacks a route-test harness). Keep the permission-model hole in mind: `isSuperAdmin` derives from `VIEW_USERS_GLOBAL` while the existing delete affordance is gated on `MANAGE_USERS_GLOBAL || MANAGE_USERS_ORGANIZATION` — resolve this consistently (gate the route on `VIEW_USERS_GLOBAL`, or keep an explicit last-super-admin backstop) so an org-scoped manager cannot deactivate the last super-admin.
 
-  **Flutter.** `UserResponse`/service/provider gain the deactivated marker and restore call. In the user list (`flutter_app/lib/screens/users/user_list_screen.dart`, `providers/user_list.dart`), super-admins can view active/deactivated (and/or all), see status, and **restore** a deactivated user; the destructive flow becomes "deactivate" (not permanent removal). The current client asserts the delete 404s (`user_list_screen_test.dart`), so update it to the new contract. Non-super-admins continue to see only active users.
+  **Flutter.** `UserResponse`/service/provider gain the deactivated marker and restore call. In the user list (`../flutter_app/lib/screens/users/user_list_screen.dart`, `providers/user_list.dart`), super-admins can view active/deactivated (and/or all), see status, and **restore** a deactivated user; the destructive flow becomes "deactivate" (not permanent removal). The current client asserts the delete 404s (`user_list_screen_test.dart`), so update it to the new contract. Non-super-admins continue to see only active users.
 
   **Similar treatment for other CRUD entities (review, don’t assume).** Apply the same "is this a historical reference or an identity/ephemeral record?" test elsewhere, and prefer preserving history over destructive deletes where references matter:
   - **Customers:** already planned as soft delete in **10.19** (events reference them); keep 10.12/10.19 consistent (customer = reference, user = identity that must stop authenticating but whose history can be retained).
@@ -195,7 +195,7 @@ Once the Flutter web app is verified working locally against the real backend. T
 
   **Verify after:** omitting `limit` never returns an entire unbounded table; responses report the applied limit; range-bounded calendar/event views still load fully within the allowed cap when requested explicitly.
 
-- [x] **10.16** **Close the permission gap between server and Flutter client.** `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt` defines 35 permissions; `flutter_app/lib/models/permissions.dart` currently defines 21. The 14 not yet named in Flutter are `CAN_ASSIGN_SUPERADMIN`, `CAN_ASSIGN_ORGANIZER`, `CAN_ASSIGN_STAFF`, `MANAGE_USERS_SELF`, `VIEW_ROLES_ORGANIZATION`, `MANAGE_ROLES_ORGANIZATION`, `ASSIGN_ROLES_ORGANIZATION`, `VIEW_ROLES_GLOBAL`, `MANAGE_ROLES_GLOBAL`, `ASSIGN_ROLES_GLOBAL`, `VIEW_CUSTOMERS_GLOBAL`, `VIEW_EVENTS_GLOBAL`, `ASSIGN_STAFF_TO_EVENTS_ORGANIZATION`, and `VIEW_INVENTORY_GLOBAL`.
+- [x] **10.16** **Close the permission gap between server and Flutter client.** `../backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt` defines 35 permissions; `flutter_app/lib/models/permissions.dart` currently defines 21. The 14 not yet named in Flutter are `CAN_ASSIGN_SUPERADMIN`, `CAN_ASSIGN_ORGANIZER`, `CAN_ASSIGN_STAFF`, `MANAGE_USERS_SELF`, `VIEW_ROLES_ORGANIZATION`, `MANAGE_ROLES_ORGANIZATION`, `ASSIGN_ROLES_ORGANIZATION`, `VIEW_ROLES_GLOBAL`, `MANAGE_ROLES_GLOBAL`, `ASSIGN_ROLES_GLOBAL`, `VIEW_CUSTOMERS_GLOBAL`, `VIEW_EVENTS_GLOBAL`, `ASSIGN_STAFF_TO_EVENTS_ORGANIZATION`, and `VIEW_INVENTORY_GLOBAL`.
 
   **Decision/principle:** keep server permissions that are wired up. If the completed app would end up using a wired permission, add it to the Flutter client (enum/constants and any relevant guards/UI) so the client can represent and gate that capability. If a wired permission will not be used by the completed app, it is acceptable to leave it out of Flutter for now but record why; if a permission is not actually wired/enforced/needed, prefer removing or repurposing it server-side rather than carrying dead policy surface.
 
@@ -271,7 +271,7 @@ Once the Flutter web app is verified working locally against the real backend. T
 
 - [x] **10.35** **Fix "Accepting an invite errors" (server serialization failure).** The user is created, but the invite UI shows a server error banner. Debug logs show `kotlinx.serialization.SerializationException: Serializer for class 'ApiResponse' is not found` while responding from the invitation accept path.
 
-  **Approach:** reproduce against the current source/build before changing code. There is, however, an obvious likely cause: `InvitationRoutes.publicInvitationRoutes` accepts via `call.respond(HttpStatusCode.Created, success(response))` where `response` is `AcceptInvitationResponse` from `backend/core` (`alphainterplanetary.teven.core.user.AcceptInvitationResponse`, annotated `@Serializable`), but `backend/core/build.gradle.kts` does not apply `kotlin("plugin.serialization")` and does not declare kotlinx-serialization dependencies, so no serializer may be generated for that type; Ktor’s lookup can then fail when encoding `ApiResponse<AcceptInvitationResponse>`. If reproduction confirms this, fix it in the appropriate place (e.g. enable serialization in `core`, or move/reshape the DTO so it is serialized by a properly configured module) and verify the accept flow returns a successful envelope without a server error.
+  **Approach:** reproduce against the current source/build before changing code. There is, however, an obvious likely cause: `InvitationRoutes.publicInvitationRoutes` accepts via `call.respond(HttpStatusCode.Created, success(response))` where `response` is `AcceptInvitationResponse` from `../backend/core` (`alphainterplanetary.teven.core.user.AcceptInvitationResponse`, annotated `@Serializable`), but `backend/core/build.gradle.kts` does not apply `kotlin("plugin.serialization")` and does not declare kotlinx-serialization dependencies, so no serializer may be generated for that type; Ktor’s lookup can then fail when encoding `ApiResponse<AcceptInvitationResponse>`. If reproduction confirms this, fix it in the appropriate place (e.g. enable serialization in `core`, or move/reshape the DTO so it is serialized by a properly configured module) and verify the accept flow returns a successful envelope without a server error.
 
   Debug logs:
 ```
@@ -342,14 +342,14 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   **Until this is fixed, the client-side permission gates are the only thing standing between a user and the whole database.** That is worth saying plainly: the port's route guards, the nav items and the per-screen buttons all work, and none of them is a security boundary.
 
-- [x] **10.23** **Add a `backend:app` route-test harness and cover route-only validation/authorization gaps (broader coverage).** `backend:service` has JUnit/MockK tests (`./teven verify-backend`), but `backend/app` has no test sources and no test dependencies (`backend/app/build.gradle.kts`). Some request validation and route-layer behavior happens before the service runs (or at the HTTP boundary) and is not exercised by service tests.
+- [x] **10.23** **Add a `backend:app` route-test harness and cover route-only validation/authorization gaps (broader coverage).** `backend:service` has JUnit/MockK tests (`./teven verify-backend`), but `../backend/app` has no test sources and no test dependencies (`backend/app/build.gradle.kts`). Some request validation and route-layer behavior happens before the service runs (or at the HTTP boundary) and is not exercised by service tests.
 
   **General setup needed:**
-  - Add `testImplementation` dependencies to `backend:app` (at minimum Ktor test host — `ktor-server-tests-jvm` is in `gradle/libs.versions.toml` — plus JUnit/MockK consistent with the repo).
+  - Add `testImplementation` dependencies to `backend:app` (at minimum Ktor test host — `ktor-server-tests-jvm` is in `../gradle/libs.versions.toml` — plus JUnit/MockK consistent with the repo).
   - Create `backend/app/src/test/kotlin/...` and a reusable Ktor `testApplication` harness that can install the pieces routes need (`ContentNegotiation`/JSON, relevant routing, and a way to supply an authenticated `AuthContext` principal where required). Routes wired through Koin (`inject<...>()`) will need test-module/Koin setup or an equivalent seam.
 
   **Coverage goal (broader than one case):** start with a reusable harness, then add route tests for important app-layer behaviors, including at minimum:
-  - malformed/invalid request handling that returns 400 + envelope before service execution (e.g. authenticated `POST /api/invitations` with malformed `expiresAt` rejected in `backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt` with `failure("Invalid invitation expiry")`);
+  - malformed/invalid request handling that returns 400 + envelope before service execution (e.g. authenticated `POST /api/invitations` with malformed `expiresAt` rejected in `../backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt` with `failure("Invalid invitation expiry")`);
   - permission/authorization outcomes at the route boundary (especially relevant to 10.22), ensuring denied requests do not execute handlers and allowed requests still pass;
   - representative success/error envelope and status-code behavior for key routes as the harness makes them easy to cover.
 
@@ -359,7 +359,7 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   **Share the policy, not the form.** Extract a small helper for the resolution/default-selection and dropdown-visibility mechanics; keep the resource-specific global permission, service call, request DTO, route, and fields at the call site. Do not build a generic create screen.
 
-  **Implemented.** Added `CreateFormOrganizationPolicy` (`flutter_app/lib/widgets/create_form_organization.dart`) for shared create-form dropdown visibility and default-first organization resolution, with focused unit coverage in `flutter_app/test/create_form_organization_policy_test.dart`. Customer, inventory, and user create forms now use the shared helpers for dropdown visibility/default selection while keeping resource-specific permissions, submit resolution, service calls, DTOs, routes, and fields at the call sites; no behavior change intended. Verified with `./teven verify`.
+  **Implemented.** Added `CreateFormOrganizationPolicy` (`../flutter_app/lib/widgets/create_form_organization.dart`) for shared create-form dropdown visibility and default-first organization resolution, with focused unit coverage in `flutter_app/test/create_form_organization_policy_test.dart`. Customer, inventory, and user create forms now use the shared helpers for dropdown visibility/default selection while keeping resource-specific permissions, submit resolution, service calls, DTOs, routes, and fields at the call sites; no behavior change intended. Verified with `./teven verify`.
 
   **Enforce via tests as much as possible.** Keep or add focused tests around the shared policy (and existing create-form tests) so the 3-rule resolution, default selection, dropdown visibility, and null-organization guard are covered explicitly for each resource-specific permission/context case. **This commit changes no behaviour.** Existing create-form tests (and `./teven verify`) must pass unchanged; treat them as the safety net for the refactor.
 
@@ -558,7 +558,7 @@ Additive: the web app keeps working unchanged. Only do this once web is stable a
   - **Rotation.** A device is the only place the breakpoints change *without* a window resize. Confirm a phone in landscape crosses into the tablet layout and the rail does not jump on the transition.
   - **The organization sheet with a keyboard.** It uses `MediaQuery.viewInsetsOf` under `isScrollControlled`, and the search field is `autofocus` — so the keyboard is up the moment it opens. That is the case least likely to have been thought about and the first thing likely to look wrong.
   - **Session persistence.** `flutter_secure_storage` behaves differently off-localhost, and `TokenStore.write` propagates failure deliberately, so a device build on plain HTTP is *expected* to fail loudly at login. That is task 1.13's known limitation rather than a new defect — confirm it fails the same way and not differently.
-- [ ] **11.1** Add iOS and Android platforms to `flutter_app/` (`flutter create --platforms=android,ios .`). Set `applicationId` to `alphainterplanetary.teven` in `android/app/build.gradle.kts` and the matching bundle identifier in the iOS project, matching the web manifest `id` from task 0.7.
+- [ ] **11.1** Add iOS and Android platforms to `../flutter_app` (`flutter create --platforms=android,ios .`). Set `applicationId` to `alphainterplanetary.teven` in `android/app/build.gradle.kts` and the matching bundle identifier in the iOS project, matching the web manifest `id` from task 0.7.
 - [ ] **11.2** Set up the API base URL for native via `--dart-define=API_BASE_URL=<host>`, since relative URLs cannot work off-browser. Revisit task 0.6. A reachable host value is a prerequisite for native work and is out of this plan's control.
 - [ ] **11.3** Revisit token storage for native. `flutter_secure_storage` works on both platforms already, so this may be a no-op — verify rather than assume.
 - [ ] **11.4** Re-test every screen for touch: hover-revealed actions (task 4.2) currently assume a pointer, and dialogs become bottom sheets (tasks 3.7, 5.11).
@@ -577,7 +577,7 @@ The React app had **zero** tests, so there is no existing specification to lean 
 The distinction: per-task tests cover logic whose behaviour is not obvious from reading it — response-shape handling, permission semantics, date arithmetic, query defaults. Anything whose correct behaviour is visible at the call site does not need one.
 
 - [ ] **12.1** Decide the testing scope now that the app is live and its real failure modes are known.
-- [ ] **12.2** Integration tests for login → context fetch → authenticated call, per `AGENTS.md` expectations.
+- [ ] **12.2** Integration tests for login → context fetch → authenticated call, per `../AGENTS.md` expectations.
 - [ ] **12.3** Broaden `ApiClient` coverage beyond task 1.19 — currently the five response-shape cases only.
 - [ ] **12.4** Widget tests for the permission guard and the responsive list.
 - [ ] **12.5** Golden tests for the calendar month grid, day view, view event, and create/edit event forms.

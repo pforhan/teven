@@ -385,24 +385,21 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
     * Permissions: `MANAGE_EVENTS_ORGANIZATION`
     * Response: `204 No Content`
 
-* `POST /api/events/{eventId}/staff/{userId}`: Assign staff to an event.
+* `GET /api/events/rsvps/requested`: Retrieve events where the current user has a requested RSVP.
     * Authentication: Required.
-    * Permissions: `ASSIGN_STAFF_TO_EVENTS_ORGANIZATION`
-    * Response: `StatusResponse`
-
-* `DELETE /api/events/{eventId}/staff/{userId}`: Remove staff from an event.
-    * Authentication: Required.
-    * Permissions: `ASSIGN_STAFF_TO_EVENTS_ORGANIZATION`
-    * Response: `StatusResponse`
+    * Permissions: `VIEW_EVENTS_ORGANIZATION` or `VIEW_EVENTS_GLOBAL`.
+    * Response: `List<EventResponse>`
 
 * `POST /api/events/{eventId}/rsvp`: RSVP to an event.
     * Authentication: Required.
+    * Permissions: `ASSIGN_TO_EVENTS_SELF`. The caller must be in the same organization as the event, and may RSVP only when the event is effectively open (`openVisibility` or `openInvitation`), the caller already has an RSVP row, or the caller can manage the event. Invisible events return **404**.
     * Request:
         ```kotlin
         data class RsvpRequest(
           val availability: String
         )
         ```
+        * `availability` must be one of `accepted`, `declined`, `tentative`, or `needs_action`.
     * Response:
         ```kotlin
         data class EventResponse(

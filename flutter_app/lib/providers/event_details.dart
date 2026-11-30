@@ -6,16 +6,14 @@ import 'service_providers.dart';
 
 /// The events this user has been asked to RSVP to, and has not answered.
 ///
-/// **`GET /api/events/rsvps/requested` is undocumented** — absent from
-/// `API.md` — but real (`EventRoutes.kt`). It is the only endpoint that
-/// answers "what is waiting for me?", and it is what the React `RsvpWidget`
-/// fetches.
+/// Backed by `GET /api/events/rsvps/requested` (`EventRoutes.kt`), the endpoint
+/// that answers "what is waiting for me?".
 ///
 /// **The original widget was never mounted.** The RSVP widget was added in
 /// `f13ae83` — the same commit that added the route — and was never imported by
 /// anything since. It was dead code, and the route behind it had been reachable
 /// but unused for the whole life of the app. This port gives it a place to
-/// live; whether the route should be exposed at all remains an open question.
+/// live.
 ///
 /// **`retry: noRetry`,** for the reason the list providers set it: a 403 is
 /// not transient, so Riverpod's automatic retry would spend three requests

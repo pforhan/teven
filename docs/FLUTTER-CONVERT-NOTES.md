@@ -15,7 +15,7 @@ References here to "the discrepancy table" mean the one in `FLUTTER-CONVERT-DESI
 
 ### 2026-10-05 — Phase 0, tasks 0.1–0.8
 
-**Done.** `flutter_app/` created with `--platforms=web`. `flutter analyze` clean, `dart format` clean, the scaffold widget test passes.
+**Done.** `../flutter_app` created with `--platforms=web`. `flutter analyze` clean, `dart format` clean, the scaffold widget test passes.
 
 **Deviation — task 0.4.** `custom_lint` + `riverpod_lint` **could not be installed**. Pub's solver fails: `json_serializable` pins `json_annotation` to a range that conflicts with `riverpod_lint`'s `analyzer` requirement, and the resolution bottoms out at `_macros from sdk doesn't exist`. This is a dependency-graph conflict between generator packages, not a version-pinning mistake on our side. Dropped both; `riverpod_generator` still works, so code generation is unaffected. Revisit only if generator-specific lints turn out to matter.
 
@@ -25,7 +25,7 @@ References here to "the discrepancy table" mean the one in `FLUTTER-CONVERT-DESI
 
 **Pre-existing issue, unrelated to this work.** `frontend/node_modules` was installed on Linux — `@rollup` contains only `rollup-linux-x64-*` binaries, and the `.bin` shims are plain files rather than symlinks. Consequence on this macOS box: `npm run build --prefix frontend` fails at the Vite step with `MODULE_NOT_FOUND`. **TypeScript type-checking still passes** (`tsc -b` exits 0), so type safety is verifiable. Fix is `npm install --prefix frontend` on macOS to fetch the darwin binaries. No Flutter task depends on it, but the ground rule "repo stays buildable" cannot be fully confirmed for React until it's re-installed.
 
-**Bundle size (partial, task 0.11).** `flutter build web --release --no-web-resources-cdn` produces **41 MB**: `canvaskit/` 36 MB, `main.dart.js` 1.8 MB, `assets/` 1.5 MB, icons 808 KB, favicon 388 KB. React baseline was 596 KB JS + 246 KB CSS. CanvasKit is ~87% of the total and is fetched separately from app code; it also includes `.symbols` files that need not ship. `--no-web-resources-cdn` confirmed working — `canvaskit/` is written locally and `index.html` contains **zero** gstatic/googleapis references. Two follow-ups for 0.11: drop the 388 KB favicon duplication (the same `teven.png` is currently used for favicon, Icon-192, and Icon-512 rather than real resized icons) and decide whether to strip `.symbols` from the shipped image.
+**Bundle size (partial, task 0.11).** `flutter build web --release --no-web-resources-cdn` produces **41 MB**: `canvaskit/` 36 MB, `main.dart.js` 1.8 MB, `assets/` 1.5 MB, icons 808 KB, favicon 388 KB. React baseline was 596 KB JS + 246 KB CSS. CanvasKit is ~87% of the total and is fetched separately from app code; it also includes `.symbols` files that need not ship. `--no-web-resources-cdn` confirmed working — `canvaskit/` is written locally and `index.html` contains **zero** gstatic/googleapis references. Two follow-ups for 0.11: drop the 388 KB favicon duplication (the same `../teven.png` is currently used for favicon, Icon-192, and Icon-512 rather than real resized icons) and decide whether to strip `.symbols` from the shipped image.
 
 **Distribution ID.** Set to `alphainterplanetary.teven`, matching the backend's Kotlin root package. On web this is `web/manifest.json` `"id"` — `flutter build web` exposes no `--application-id` flag. The Dart package name remains `teven_app`, which is a source identifier rather than a distribution one. Phase 11.1 reuses the same value for native `applicationId` / bundle id.
 
@@ -64,7 +64,7 @@ The 40 MB on disk is **not** what a user downloads. It includes 6.1 MB of `.symb
 
 Breakdown of the 2.6 MB gzipped first load: `canvaskit.wasm` 2.0 MB, `main.dart.js` 540 KB, `canvaskit.js` 27 KB, fonts 47 KB, rest negligible.
 
-**Regression vs React, stated plainly.** React's first load is **593 KB gzipped**; Flutter's is **2.6 MB gzipped** — roughly **4.5×**, or +2.0 MB. This is the expected regression and it is CanvasKit, not app code: `main.dart.js` at 540 KB gzipped is comparable to React's 178 KB JS + 33 KB CSS = 211 KB, and will grow with the ported screens. Note the React figure is flattered by `teven.png` (388 KB) shipping at 396 KB gzipped; excluding that favicon, React is ~206 KB gzipped.
+**Regression vs React, stated plainly.** React's first load is **593 KB gzipped**; Flutter's is **2.6 MB gzipped** — roughly **4.5×**, or +2.0 MB. This is the expected regression and it is CanvasKit, not app code: `main.dart.js` at 540 KB gzipped is comparable to React's 178 KB JS + 33 KB CSS = 211 KB, and will grow with the ported screens. Note the React figure is flattered by `../teven.png` (388 KB) shipping at 396 KB gzipped; excluding that favicon, React is ~206 KB gzipped.
 
 **Resolving the two follow-ups the earlier log flagged.** One done, one deliberately deferred:
 
@@ -102,15 +102,15 @@ Measured effect: the `flutter` variant went from **~30 min** (1.5 GB SDK downloa
 **The trade-off, stated plainly.** The image is no longer self-contained — the Docker build cannot produce the bundle by itself, and a stale bundle is now possible: change code, run `docker compose up --build` without rebuilding, and the image ships the old bundle. Mitigated on both sides:
 
 - **Missing bundle fails loudly.** The stage asserts `index.html`, `main.dart.js` and `flutter_bootstrap.js` are present, because Docker will happily copy a nonexistent source directory as an empty one and produce an image whose backend serves nothing. Verified that the assertion fails the build when `main.dart.js` is removed.
-- **Stale bundle is prevented by the `./teven` script.** `up` always rebuilds before packaging, so the two-step cannot be forgotten. `set -euo pipefail` means a failed Flutter build aborts before Docker runs.
+- **Stale bundle is prevented by the `../teven` script.** `up` always rebuilds before packaging, so the two-step cannot be forgotten. `set -euo pipefail` means a failed Flutter build aborts before Docker runs.
 
-**Tooling choice: a shell script, not Gradle or Make.** Wrapping the workflow was considered against Gradle and Make. Gradle was rejected: `generateApiDocs` in the root `build.gradle.kts` is a real precedent for non-JVM work, but it is not an equivalent one — it consumes Gradle's own task output and stays inside the build graph, whereas these commands shell out to Docker and Flutter, where Gradle's up-to-date checks and configuration cache do not apply and where `flutter run` (a long-running interactive process) does not fit the task model at all. Gradle would also add 1–3s of daemon startup to commands that are otherwise instant. Make was viable but macOS ships GNU Make 3.81 (2006), which constrained the target syntax for no benefit over a plain script. `./teven` is a dependency-free bash script.
+**Tooling choice: a shell script, not Gradle or Make.** Wrapping the workflow was considered against Gradle and Make. Gradle was rejected: `generateApiDocs` in the root `../build.gradle.kts` is a real precedent for non-JVM work, but it is not an equivalent one — it consumes Gradle's own task output and stays inside the build graph, whereas these commands shell out to Docker and Flutter, where Gradle's up-to-date checks and configuration cache do not apply and where `flutter run` (a long-running interactive process) does not fit the task model at all. Gradle would also add 1–3s of daemon startup to commands that are otherwise instant. Make was viable but macOS ships GNU Make 3.81 (2006), which constrained the target syntax for no benefit over a plain script. `./teven` is a dependency-free bash script.
 
 **Dead ends, so they are not retried.** In-container SDK install via the official tarball was implemented and worked, but is strictly worse than the host build; it also needed `git config --global --add safe.directory /opt/flutter` (the tarball carries a foreign uid, so git refuses it as "dubious ownership" and `flutter pub get` exits 128) and `FROM --platform=linux/amd64` (an arm64 container has no amd64 loader, so the x86_64 `dart` binary dies with `rosetta error: failed to open elf at /lib64/ld-linux-x86-64.so.2`). Those fixes are recorded here because the emulation path may become the right one if Flutter ever publishes an arm64 SDK.
 
-**Also added: `.dockerignore`.** The repo had none, so the build context was **589 MB** — `frontend/node_modules` (228 MB) and `flutter_app/.dart_tool` (89 MB) included. Now **41.7 MB**, with `flutter_app/build/web` explicitly re-included since the Flutter stage needs it. Verified the bundle still arrives intact (40 MB) and that the react variant is unaffected.
+**Also added: `.dockerignore`.** The repo had none, so the build context was **589 MB** — `frontend/node_modules` (228 MB) and `../flutter_app/.dart_tool` (89 MB) included. Now **41.7 MB**, with `flutter_app/build/web` explicitly re-included since the Flutter stage needs it. Verified the bundle still arrives intact (40 MB) and that the react variant is unaffected.
 
-**Flutter version pinning.** There is no longer a `FLUTTER_VERSION` build arg — the version lives only in the local toolchain. `environment: sdk: ^3.13.2` in `pubspec.yaml` is a *Dart* constraint and contains no Flutter version, so nothing in the repo records which Flutter is expected. That is a real gap: nothing enforces that the local Flutter satisfies the Dart constraint. Worth a `tool/` check script at some point; for now it is noted in `flutter_app/README.md`.
+**Flutter version pinning.** There is no longer a `FLUTTER_VERSION` build arg — the version lives only in the local toolchain. `environment: sdk: ^3.13.2` in `pubspec.yaml` is a *Dart* constraint and contains no Flutter version, so nothing in the repo records which Flutter is expected. That is a real gap: nothing enforces that the local Flutter satisfies the Dart constraint. Worth a `tool/` check script at some point; for now it is noted in `../flutter_app/README.md`.
 
 **Task 0.13 — `ARG WEB_SOURCE`.** Both pipelines stay buildable. The two builder stages are named `frontend-react` and `frontend-flutter`, each normalizing its output to `/web-dist`, and a selector stage picks between them:
 
@@ -118,7 +118,7 @@ Measured effect: the `flutter` variant went from **~30 min** (1.5 GB SDK downloa
 FROM frontend-${WEB_SOURCE} AS web-assets
 ```
 
-Docker only substitutes build args into `FROM` when they are in the **global** scope, so `ARG WEB_SOURCE` is declared before the first `FROM` — declaring it inline at the selector fails with `UndefinedArgInFrom`. Because Docker skips unreferenced stages, the unselected pipeline is never built at all. Verified: the `react` build contains zero Flutter steps and produces the correct `dist`. Selectable via `WEB_SOURCE=flutter docker compose up --build`, wired through `docker-compose.yml`.
+Docker only substitutes build args into `FROM` when they are in the **global** scope, so `ARG WEB_SOURCE` is declared before the first `FROM` — declaring it inline at the selector fails with `UndefinedArgInFrom`. Because Docker skips unreferenced stages, the unselected pipeline is never built at all. Verified: the `react` build contains zero Flutter steps and produces the correct `dist`. Selectable via `WEB_SOURCE=flutter docker compose up --build`, wired through `../docker-compose.yml`.
 
 **Task 0.15 — premise did not hold; no work needed.** The task assumed Flutter registers a service worker that "caches aggressively, which serves stale bundles after a rebuild". On 3.47.2 it does not. The generated `flutter_service_worker.js` is a **784-byte stub that unregisters itself** on activate. There is no cache, and nothing to version.
 
@@ -178,20 +178,20 @@ The geo fields are always null in practice — the backend's geo service is dead
 
 **Verification.** Behaviour checked with a temporary probe covering: failure envelope with `data: {}` (decode provably not invoked), success envelope, list decoding into `EventResponse`, `PaginatedResponse` with nested items, and the naive-local `startAt`/`endAt` arithmetic. All five passed. **Superseded by task 1.19**, which landed the same five cases as a permanent test file.
 
-**Generated files are gitignored — decided, not open.** `*.freezed.dart` and `*.g.dart` are ignored in `flutter_app/.gitignore`, grouped with Flutter's own template rules. This is a departure from the freezed default of committing generated output.
+**Generated files are gitignored — decided, not open.** `*.freezed.dart` and `*.g.dart` are ignored in `../flutter_app/.gitignore`, grouped with Flutter's own template rules. This is a departure from the freezed default of committing generated output.
 
 The tradeoff is a real cost, not a free win: **a fresh clone does not compile until `dart run build_runner build` has run.** Verified by reconstructing a clean tree — 11 model sources, no generated files — and confirming `flutter analyze` reports 101 errors before codegen and is clean after (30 outputs, 21s).
 
-The alternative — committing the 11 generated files — would keep a fresh clone buildable with no extra step, at the cost of ~2000 lines of generated code in every diff. Chosen against that because the diff noise compounds as the port adds ~40 more model classes through Phases 4–8, and because `build_runner` is a single command. Reverting is a two-line `.gitignore` change plus a re-commit of the generated files if the noise proves worse than the setup step.
+The alternative — committing the 11 generated files — would keep a fresh clone buildable with no extra step, at the cost of ~2000 lines of generated code in every diff. Chosen against that because the diff noise compounds as the port adds ~40 more model classes through Phases 4–8, and because `build_runner` is a single command. Reverting is a two-line `../.gitignore` change plus a re-commit of the generated files if the noise proves worse than the setup step.
 
 Consequences to remember:
 - `./teven up` already runs `flutter build web`, which runs codegen implicitly, so the Docker path is unaffected.
-- Any command in a fresh clone — `flutter analyze`, `flutter run`, `flutter build web`, `flutter test` — needs codegen first. Documented in `flutter_app/README.md` under "Running locally".
-- `*.g.dart` is unanchored, so it matches at any depth within `flutter_app/`. Confined in practice: all 20 currently-matching files are under `flutter_app/lib/models/`. Worth remembering if a `.g.dart` ever shows up elsewhere for an unrelated reason.
+- Any command in a fresh clone — `flutter analyze`, `flutter run`, `flutter build web`, `flutter test` — needs codegen first. Documented in `../flutter_app/README.md` under "Running locally".
+- `*.g.dart` is unanchored, so it matches at any depth within `../flutter_app`. Confined in practice: all 20 currently-matching files are under `flutter_app/lib/models/`. Worth remembering if a `.g.dart` ever shows up elsewhere for an unrelated reason.
 
-**These rules live in `flutter_app/.gitignore`, not the repo root.** Consolidation was considered and rejected. The reason is that Flutter's own entries are **root-anchored** — `/build/`, `/coverage/`, `/android/app/debug` — and that anchoring is relative to whichever `.gitignore` declares it. Moved to the repo root, `/build/` would start matching `backend/build/` and the top-level `build/`, and `/android/app/debug` would match a root-level `android/` that does not exist, never `flutter_app/android/app/debug`. Each would need hand-rewriting as `flutter_app/…` — the kind of quiet breakage that surfaces later rather than at the change. The two codegen rules need no such prefix, so placing them at root bought nothing and splitting them was dropped.
+**These rules live in `../flutter_app/.gitignore`, not the repo root.** Consolidation was considered and rejected. The reason is that Flutter's own entries are **root-anchored** — `/build/`, `/coverage/`, `/android/app/debug` — and that anchoring is relative to whichever `../.gitignore` declares it. Moved to the repo root, `/build/` would start matching `backend/build/` and the top-level `build/`, and `/android/app/debug` would match a root-level `android/` that does not exist, never `flutter_app/android/app/debug`. Each would need hand-rewriting as `flutter_app/…` — the kind of quiet breakage that surfaces later rather than at the change. The two codegen rules need no such prefix, so placing them at root bought nothing and splitting them was dropped.
 
-**`flutter create` does not manage `.gitignore` on an existing project — verified, not assumed.** Phase 11.1 runs `flutter create --platforms=android,ios .`, which raised the question of whether Flutter would clobber local edits. Three cases tested against a scratch project:
+**`flutter create` does not manage `../.gitignore` on an existing project — verified, not assumed.** Phase 11.1 runs `flutter create --platforms=android,ios .`, which raised the question of whether Flutter would clobber local edits. Three cases tested against a scratch project:
 
 | Action, then re-run `flutter create` | Result |
 |---|---|
@@ -388,7 +388,7 @@ Tasks 2.1–2.12 are done, which closes the phase. The route table is complete b
 
 **Two notes on task 2.10, both about the same screen.** The `alreadyLoggedIn` flag has two triggers in the original — the `userContext` effect at `:27-31` and the `"Cannot accept invitation while logged in."` catch at `:78-79` — but only the first is reproduced, because the second cannot fire without the first: `InvitationRoutes.kt:46` rejects on the strength of an `AuthContext` principal, which only exists for a token `userContextProvider` has already resolved. Deriving the flag rather than storing it also means it cannot go stale. Separately, the `response.success` check at `:71` is kept with its `else` unreachable: a service-level rejection is converted by `InvitationRoutes.kt:60-62` into an envelope-level failure that `ApiClient` raises as an exception, so a `success: false` DTO never reaches the client (the correction recorded at line ~699 applies).
 
-**Inline links are `TextSpan` + `TapGestureRecognizer`, not `TextButton`.** Applies to every link-shaped control in the port, not just `AlreadyLoggedInError`. A `TextButton` dropped into a sentence brings its own chrome — a circular hover/splash blob over the word — gets announced as a *button* rather than a link, and needs padding hacks that show up as visible gaps in the text. None of that is wrong for a button, but all of it is wrong for an `<a>`, and a recognizer span underlines for free. The cost is a smaller hit area (the word itself rather than a 48dp target), which is the same trade the React original made. An early version put the leading space *inside* the link span to enlarge that hit box; it was removed — the underline starting in blank space looks broken, and inflating a target by a few pixels is not worth it. See the whitespace rule in `AGENTS.md`. Note the link colour is `primary`, **not** `error`: an error-coloured link on the pink `errorContainer` is close in value to the dark red body text, so it makes the link *less* findable, not more. Bootstrap puts links inside `.alert-danger` in its ordinary link colour for exactly this reason.
+**Inline links are `TextSpan` + `TapGestureRecognizer`, not `TextButton`.** Applies to every link-shaped control in the port, not just `AlreadyLoggedInError`. A `TextButton` dropped into a sentence brings its own chrome — a circular hover/splash blob over the word — gets announced as a *button* rather than a link, and needs padding hacks that show up as visible gaps in the text. None of that is wrong for a button, but all of it is wrong for an `<a>`, and a recognizer span underlines for free. The cost is a smaller hit area (the word itself rather than a 48dp target), which is the same trade the React original made. An early version put the leading space *inside* the link span to enlarge that hit box; it was removed — the underline starting in blank space looks broken, and inflating a target by a few pixels is not worth it. See the whitespace rule in `../AGENTS.md`. Note the link colour is `primary`, **not** `error`: an error-coloured link on the pink `errorContainer` is close in value to the dark red body text, so it makes the link *less* findable, not more. Bootstrap puts links inside `.alert-danger` in its ordinary link colour for exactly this reason.
 
 **One testing constraint worth carrying forward.** `AcceptInvitationScreen` talks to dio from `initState`, and its loading box carries a `CircularProgressIndicator`. Widget tests must therefore resolve each request inside `tester.runAsync` *before* calling `pumpAndSettle` — settling first hangs on dio's async machinery, and settling while the spinner is up times out. `_settleAsync` in `accept_invitation_screen_test.dart` exists to make that ordering the easy default.
 
@@ -583,7 +583,7 @@ assumed: point the seed at the helper that was already there, and route the
 login through it too. No new abstraction, no new dependency.
 
 **`AuthServiceImpl` no longer imports jbcrypt, and neither does its
-`build.gradle.kts`.** Removing that one call removed the module's only reason to
+`../build.gradle.kts`.** Removing that one call removed the module's only reason to
 depend on a hashing library directly — which is the point of having a wrapper.
 `PasswordHasher` is now the single place that knows jbcrypt exists.
 
@@ -1840,7 +1840,7 @@ easy to conflate.
 Two changes of shape, both argued before doing the work.
 
 **It asked for the map "in the PR description."** This repo has no PRs —
-`AGENTS.md` is explicit that no commit-message tooling exists — and the
+`../AGENTS.md` is explicit that no commit-message tooling exists — and the
 established place for durable reasoning is this log plus doc comments at the
 point of decision. A map in a PR description dies with the PR.
 
@@ -2931,7 +2931,7 @@ worse failure. The panel's comments therefore describe the original rather than
 pointing at it: "the original replaces the whole card body with this", not "the
 React original replaces the card body (`OtherEventsPanel.tsx:61-68`)".
 
-**The rule is now in `AGENTS.md`,** so it applies to new code from here on and
+**The rule is now in `../AGENTS.md`,** so it applies to new code from here on and
 to whoever does task 10.8's sweep. **The React sources stay citable in this
 file**, which is the historical record and keeps them deliberately — the
 citations here are how a reader checks a claim, and this file outlives
@@ -2939,7 +2939,7 @@ citations here are how a reader checks a claim, and this file outlives
 
 **What this leaves, stated rather than hidden:** the panel, the two event forms
 and the new test file are clean, and **the rest of the port is not.** There are
-**388 `.ts`/`.tsx` citations** across **71 files** — 53 in `flutter_app/lib/`
+**388 `.ts`/`.tsx` citations** across **71 files** — 53 in `../flutter_app/lib`
 and 18 in `flutter_app/test/` — carried over from Phases 1–6 and not yet
 swept. That is task **10.8**, which the plan has owned since the port began
 and which nobody has picked up yet; the calendar screen was done separately, as
@@ -3344,7 +3344,7 @@ So the decision was revised, in the same task, before the phase moved on: **the 
 
 **The route passes the caller's id down.** `PUT /api/organizations/{id}` and `GET /api/organizations/{id}` now resolve the caller via `requireAuthContext()` and hand the id to the service; the invitation flow's org lookup picked up the same parameter (`generateInvitation(callerId = …)`), since it reads an organization too.
 
-**The Flutter constant landed early**, as task 7.16 prescribed: `Permission.manageOrganization('MANAGE_ORGANIZATION')` in `flutter_app/lib/models/permissions.dart`, documented in the same shape as the early-added `MANAGE_CUSTOMERS_GLOBAL`. Task 10.16's remaining seventeen await its review; the client-side UI wiring itself belongs to task 7.23.
+**The Flutter constant landed early**, as task 7.16 prescribed: `Permission.manageOrganization('MANAGE_ORGANIZATION')` in `../flutter_app/lib/models/permissions.dart`, documented in the same shape as the early-added `MANAGE_CUSTOMERS_GLOBAL`. Task 10.16's remaining seventeen await its review; the client-side UI wiring itself belongs to task 7.23.
 
 **Verified:** `./teven verify-backend` green — the updated `OrganizationServiceTest` now covers the global-manager write, the Organizer's own-organization write, the cross-organization rejection, and the no-permission rejection, plus the read-side twin.
 
@@ -3854,7 +3854,7 @@ and screen-reader traversal moving through the rail chrome and then the page
 content in a predictable order on web, without changing the existing navigation
 structure.
 
-**Files changed:** `flutter_app/lib/widgets/inventory_association_editor.dart`,
+**Files changed:** `../flutter_app/lib/widgets/inventory_association_editor.dart`,
 `flutter_app/lib/screens/events/event_list_screen.dart`,
 `flutter_app/lib/widgets/app_shell.dart`, `FLUTTER-CONVERT.md`.
 
@@ -3873,7 +3873,7 @@ development and `./teven verify` run for the full Flutter gate.
 
 **9.13 (one implementation).** Replaced the duplicated
 `CreateEventScreen`/`EditEventScreen` implementations with a shared
-`EventFormScreen` in `flutter_app/lib/screens/events/event_form_screen.dart`.
+`EventFormScreen` in `../flutter_app/lib/screens/events/event_form_screen.dart`.
 `create_event_screen.dart` and `edit_event_screen.dart` now re-export thin
 wrappers so existing routes and imports are unchanged. Surviving differences are
 mode/parameters: create vs update request and post-submit navigation, create
@@ -3908,7 +3908,7 @@ the wire). Edit sends `organizationId` only for global managers and sends `null`
 for org-scoped managers, matching the server's update rule ("leave it alone" when
 null).
 
-**9.18 (tests).** `flutter_app/test/event_form_test.dart` retains the prior
+**9.18 (tests).** `../flutter_app/test/event_form_test.dart` retains the prior
 safety-net cases and adds coverage for: duration 120 in create and edit (including
 loaded zero), location autofill latch behavior (stop after user typing and do not
 clobber loaded location), org dropdown presence/non-selectability for org-scoped
@@ -3918,7 +3918,7 @@ request body carrying the picked `organizationId`, create collapsed state with
 the "Other events" panel. Request-body assertions use the recorded requests via
 `StubAdapter`.
 
-**Files changed:** `flutter_app/lib/screens/events/event_form_screen.dart` (new),
+**Files changed:** `../flutter_app/lib/screens/events/event_form_screen.dart` (new),
 `flutter_app/lib/screens/events/create_event_screen.dart`,
 `flutter_app/lib/screens/events/edit_event_screen.dart`,
 `flutter_app/test/event_form_test.dart`, `FLUTTER-CONVERT.md`,
@@ -3968,7 +3968,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/data/src/main/kotlin/.../data/user/Users.kt`, `UserDao.kt`, `backend/core/src/main/kotlin/.../core/user/User.kt`, `core/service/UserService.kt`, `backend/api/src/main/kotlin/.../api/model/user/UserResponse.kt`, `backend/service/src/main/kotlin/.../service/user/UserServiceImpl.kt`, `backend/app/src/main/kotlin/.../app/user/UserRoutes.kt`, `backend/auth/src/main/kotlin/.../auth/ApplicationAuth.kt`, `backend/service/src/test/kotlin/.../service/user/UserServiceImplTest.kt`, `flutter_app/lib/models/user.dart`, `core/services/list_query.dart`, `core/services/crud_services.dart`, `screens/users/user_list_screen.dart`, `flutter_app/test/user_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `backend/data/src/main/kotlin/.../data/user/Users.kt`, `UserDao.kt`, `backend/core/src/main/kotlin/.../core/user/User.kt`, `core/service/UserService.kt`, `backend/api/src/main/kotlin/.../api/model/user/UserResponse.kt`, `backend/service/src/main/kotlin/.../service/user/UserServiceImpl.kt`, `backend/app/src/main/kotlin/.../app/user/UserRoutes.kt`, `backend/auth/src/main/kotlin/.../auth/ApplicationAuth.kt`, `backend/service/src/test/kotlin/.../service/user/UserServiceImplTest.kt`, `../flutter_app/lib/models/user.dart`, `core/services/list_query.dart`, `core/services/crud_services.dart`, `screens/users/user_list_screen.dart`, `flutter_app/test/user_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -3976,11 +3976,11 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Implemented task 10.35.** Accepting an invitation could create the user but fail when responding, surfacing a server error in the UI with `kotlinx.serialization.SerializationException: Serializer for class 'ApiResponse' is not found` from the public accept path.
 
-**Fix.** `AcceptInvitationResponse` lives in `backend:core` and is annotated `@Serializable`, but `backend/core` did not apply the Kotlin serialization plugin or depend on `kotlinx-serialization-json`, so its generated serializer was not available when `InvitationRoutes` responded with `success(AcceptInvitationResponse(...))`. Enabled serialization in `backend/core/build.gradle.kts` (plugin + `libs.kotlinx.serialization.json`).
+**Fix.** `AcceptInvitationResponse` lives in `backend:core` and is annotated `@Serializable`, but `../backend/core` did not apply the Kotlin serialization plugin or depend on `kotlinx-serialization-json`, so its generated serializer was not available when `InvitationRoutes` responded with `success(AcceptInvitationResponse(...))`. Enabled serialization in `backend/core/build.gradle.kts` (plugin + `libs.kotlinx.serialization.json`).
 
 **Verified:** `./teven verify-backend`; user manually confirmed creating and accepting a fresh invitation while logged out now succeeds without the server crash.
 
-**Files changed (primary):** `backend/core/build.gradle.kts`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/core/build.gradle.kts`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -3998,7 +3998,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend` (compiles and backend tests pass). `Route.intercept` emits a Ktor 3.2 deprecation warning but is functional. **Manual verification against a running backend is recommended** to confirm denied requests now return 403 (not handler 200 responses) and that multi-permission routes still allow callers holding any one of the listed permissions; 10.23 will add route-test harness coverage including authz outcomes.
 
-**Files changed (primary):** `backend/auth/src/main/kotlin/alphainterplanetary/teven/auth/PermissionInterceptor.kt`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/auth/src/main/kotlin/alphainterplanetary/teven/auth/PermissionInterceptor.kt`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4012,7 +4012,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/app/src/main/kotlin/alphainterplanetary/teven/app/user/UserRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/user/UserServiceImpl.kt`, `flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/app/src/main/kotlin/alphainterplanetary/teven/app/user/UserRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/user/UserServiceImpl.kt`, `flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4026,7 +4026,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify` (after regenerating model code).
 
-**Files changed (primary):** `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/inventory/InventoryItemResponse.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/inventory/InventoryDao.kt`, `flutter_app/lib/models/inventory.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `flutter_app/test/inventory_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/inventory/InventoryItemResponse.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/inventory/InventoryDao.kt`, `flutter_app/lib/models/inventory.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `flutter_app/test/inventory_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4034,7 +4034,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Implemented task 10.23 (initial harness + coverage).** Added a reusable `backend:app` route-test harness and initial tests for route-layer validation, authorization wiring, and envelope/status behavior not covered by service tests.
 
-**Harness/setup.** Added `backend:app` test dependencies (`ktor-server-test-host`, Koin, JUnit/MockK) and JUnit platform test config in `backend/app/build.gradle.kts` (and updated `gradle/libs.versions.toml` to use `ktor-server-test-host-jvm`). Created `RouteTestHarness.kt` to run `testApplication` with `ContentNegotiation`/JSON, `StatusPages`, Koin modules, a test bearer `auth-jwt` provider supplying an `AuthContext`, and injectable `PermissionService` state for `withPermission` routes.
+**Harness/setup.** Added `backend:app` test dependencies (`ktor-server-test-host`, Koin, JUnit/MockK) and JUnit platform test config in `../backend/app/build.gradle.kts` (and updated `gradle/libs.versions.toml` to use `ktor-server-test-host-jvm`). Created `RouteTestHarness.kt` to run `testApplication` with `ContentNegotiation`/JSON, `StatusPages`, Koin modules, a test bearer `auth-jwt` provider supplying an `AuthContext`, and injectable `PermissionService` state for `withPermission` routes.
 
 **Coverage added.** `RouteAuthorizationAndValidationTest` covers:
 - authenticated `POST /api/invitations` with malformed `expiresAt` returns **400 + failure envelope** before calling `InvitationService.generateInvitation` (route-layer validation);
@@ -4044,7 +4044,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`.
 
-**Files changed (primary):** `backend/app/build.gradle.kts`, `gradle/libs.versions.toml`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteTestHarness.kt`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteAuthorizationAndValidationTest.kt`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/app/build.gradle.kts`, `gradle/libs.versions.toml`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteTestHarness.kt`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteAuthorizationAndValidationTest.kt`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4054,25 +4054,25 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Backend.** Added `Customers.deletedAt` and `CustomerResponse.deletedAt`; `CustomerDao` centralizes active/deactivated/all filtering, excludes deactivated customers from default reads/lists (`status=active|deactivated|all`), keeps deactivated rows immutable except restore, and preserves historical resolution by still returning embedded customer data (including `deletedAt`) in event responses. `CustomerService`/routes add `POST /api/customers/{id}/restore` (under customer manage permissions, OR org/global), gate explicit deactivated/all access to authorized callers (global viewers/managers and org-scoped managers, scoped to organization where required), and prevent normal deactivated reads/picker-style access. `DELETE /api/customers/{id}` now deactivates.
 
-**Flutter.** `CustomerResponse` and client service include `deletedAt` and `restoreCustomer`; the customer list follows the user-list status filter pattern (Active/Deactivated/All for authorized users) with deactivate/restore actions and deactivated status display. Normal event-form customer pickers load active customers only while preserving a currently selected customer on edit so historical associations remain editable/viewable. Mirrored `VIEW_CUSTOMERS_GLOBAL` in `flutter_app/lib/models/permissions.dart` for parity with server gating.
+**Flutter.** `CustomerResponse` and client service include `deletedAt` and `restoreCustomer`; the customer list follows the user-list status filter pattern (Active/Deactivated/All for authorized users) with deactivate/restore actions and deactivated status display. Normal event-form customer pickers load active customers only while preserving a currently selected customer on edit so historical associations remain editable/viewable. Mirrored `VIEW_CUSTOMERS_GLOBAL` in `../flutter_app/lib/models/permissions.dart` for parity with server gating.
 
 **Schema note:** dev database must be dropped/recreated for the new `customers.deleted_at` column (`SchemaUtils.create` does not alter existing tables).
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/Customers.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/CustomerDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/customer/CustomerResponse.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/customer/CustomerService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/customer/CustomerRoutes.kt`, `flutter_app/lib/models/customer.dart`, `flutter_app/lib/models/permissions.dart`, `flutter_app/lib/core/services/crud_services.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/test/customer_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/Customers.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/CustomerDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/customer/CustomerResponse.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/customer/CustomerService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/customer/CustomerRoutes.kt`, `flutter_app/lib/models/customer.dart`, `flutter_app/lib/models/permissions.dart`, `flutter_app/lib/core/services/crud_services.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/test/customer_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
 ### 2026-11-19 — 10.24: extract shared create-form organization resolution policy
 
-**Implemented task 10.24 (behavior-preserving refactor).** Extracted shared create-form organization resolution/default-selection and dropdown-visibility mechanics into `CreateFormOrganizationPolicy` (`flutter_app/lib/widgets/create_form_organization.dart`), with focused unit tests in `flutter_app/test/create_form_organization_policy_test.dart`.
+**Implemented task 10.24 (behavior-preserving refactor).** Extracted shared create-form organization resolution/default-selection and dropdown-visibility mechanics into `CreateFormOrganizationPolicy` (`../flutter_app/lib/widgets/create_form_organization.dart`), with focused unit tests in `flutter_app/test/create_form_organization_policy_test.dart`.
 
 **Refactor.** Customer, inventory, and user create forms now use the shared helpers for dropdown visibility (`showGlobalOrganizationField`) and first-organization/default-resolution helpers where applicable, while keeping resource-specific global permissions, submit-time resolution rules, service calls, request DTOs, routes, and fields at the call sites. No behavior changes intended.
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/create_form_organization.dart`, `flutter_app/test/create_form_organization_policy_test.dart`, `flutter_app/lib/screens/customers/customer_form_screen.dart`, `flutter_app/lib/screens/inventory/inventory_form_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/create_form_organization.dart`, `flutter_app/test/create_form_organization_policy_test.dart`, `flutter_app/lib/screens/customers/customer_form_screen.dart`, `flutter_app/lib/screens/inventory/inventory_form_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4090,7 +4090,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/event/EventServiceTest.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `flutter_app/lib/core/services/list_query.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_list_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/widgets/organization_selector.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/event/EventServiceTest.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `flutter_app/lib/core/services/list_query.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_list_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/widgets/organization_selector.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4104,7 +4104,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`. No existing-data migration/backfill required (green field).
 
-**Files changed (primary):** `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/RsvpRequest.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/core/theme/teven_theme.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `flutter_app/test/event_calendar_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/RsvpRequest.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/core/theme/teven_theme.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `flutter_app/test/event_calendar_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4120,7 +4120,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/role/RoleRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/service/RoleService.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/role/RoleServiceImpl.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/role/RoleDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/role/UpdateRoleRequest.kt` (removed), `backend/core/src/test/kotlin/alphainterplanetary/teven/core/security/UserPermissionsTest.kt`, `flutter_app/lib/models/permissions.dart`, `flutter_app/lib/core/services/misc_services.dart`, `API.md`, `API_TEMPLATE.md`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/role/RoleRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/service/RoleService.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/role/RoleServiceImpl.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/role/RoleDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/role/UpdateRoleRequest.kt` (removed), `backend/core/src/test/kotlin/alphainterplanetary/teven/core/security/UserPermissionsTest.kt`, `flutter_app/lib/models/permissions.dart`, `flutter_app/lib/core/services/misc_services.dart`, `API.md`, `API_TEMPLATE.md`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4134,7 +4134,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/inventory/inventory_form_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/organizations/organization_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/inventory/inventory_form_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/organizations/organization_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4150,7 +4150,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/providers/paged_list.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/providers/paged_list.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4164,7 +4164,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/routing/app_router.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/routing/app_router.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4178,7 +4178,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/app/src/main/kotlin/alphainterplanetary/teven/app/organization/OrganizationRoutes.kt`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteAuthorizationAndValidationTest.kt`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/app/src/main/kotlin/alphainterplanetary/teven/app/organization/OrganizationRoutes.kt`, `backend/app/src/test/kotlin/alphainterplanetary/teven/app/RouteAuthorizationAndValidationTest.kt`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4190,7 +4190,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4202,7 +4202,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/customers/customer_form_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/customers/customer_form_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4210,11 +4210,11 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Implemented task 10.45.** Unified RSVP controls and feedback across the calendar pending-RSVP card, event list, event details, and day view.
 
-**Flutter.** Added shared `RsvpButtons` (`flutter_app/lib/widgets/rsvp_buttons.dart`) with icon controls for Yes/Maybe/No/Clear, tooltips/long-press labels, selected/disabled states, and consistent styling. Replaced surface-specific RSVP UIs: `RsvpWidget` pending card, event list `_RsvpCell`, and event details availability card now use the shared control. Added RSVP actions to day-view event rows by extending `DayEventsPanel` with `showRsvpActions` and enabling it in `EventDayScreen`. RSVP mutations now report success/failure via SnackBars; list/details/day rows update in place from returned event data, and the pending-RSVP card still removes answered rows on success.
+**Flutter.** Added shared `RsvpButtons` (`../flutter_app/lib/widgets/rsvp_buttons.dart`) with icon controls for Yes/Maybe/No/Clear, tooltips/long-press labels, selected/disabled states, and consistent styling. Replaced surface-specific RSVP UIs: `RsvpWidget` pending card, event list `_RsvpCell`, and event details availability card now use the shared control. Added RSVP actions to day-view event rows by extending `DayEventsPanel` with `showRsvpActions` and enabling it in `EventDayScreen`. RSVP mutations now report success/failure via SnackBars; list/details/day rows update in place from returned event data, and the pending-RSVP card still removes answered rows on success.
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/rsvp_buttons.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/screens/events/event_day_screen.dart`, `flutter_app/lib/widgets/day_events_panel.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/rsvp_buttons.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/screens/events/event_day_screen.dart`, `flutter_app/lib/widgets/day_events_panel.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_details_screen_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4226,7 +4226,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/reports/report_list_screen.dart`, `flutter_app/test/report_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/reports/report_list_screen.dart`, `flutter_app/test/report_list_screen_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4240,7 +4240,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/invitation/ValidateInvitationResponse.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/invitation/InvitationService.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/invitation/InvitationServiceTest.kt`, `flutter_app/lib/models/invitation.dart`, `flutter_app/lib/screens/accept_invitation_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/invitation/ValidateInvitationResponse.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/invitation/InvitationService.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/invitation/InvitationServiceTest.kt`, `flutter_app/lib/models/invitation.dart`, `flutter_app/lib/screens/accept_invitation_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4252,7 +4252,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/users/user_list_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4264,7 +4264,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/record_link_button.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/record_link_button.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4276,7 +4276,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/time_zone_field.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/time_zone_field.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4288,7 +4288,7 @@ Historical joins left intact: event RSVP/report reads that resolve users by id d
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4302,9 +4302,9 @@ Read view now shows a prominent effective timezone with concise, non-redundant i
 
 Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row is clickable and opens the dialog; the badge is session-dismissible via **Ignore for now** and reappears on reload/restart. The mobile hamburger menu shows the badge when collapsed. `TimeZoneController` now watches effective organization/user context so org timezone edits refresh timezone state.
 
-**Tests.** Added `flutter_app/test/time_zone_fix_test.dart` covering fix-action availability/targets. Verified with `./teven verify`.
+**Tests.** Added `../flutter_app/test/time_zone_fix_test.dart` covering fix-action availability/targets. Verified with `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/providers/time_zone_controller.dart`, `flutter_app/lib/providers/time_zone_fix.dart`, `flutter_app/lib/screens/profile/profile_screen.dart`, `flutter_app/lib/widgets/app_shell.dart`, `flutter_app/lib/widgets/time_zone_fix_dialog.dart`, `flutter_app/test/time_zone_fix_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
+**Files changed (primary):** `../flutter_app/lib/providers/time_zone_controller.dart`, `flutter_app/lib/providers/time_zone_fix.dart`, `flutter_app/lib/screens/profile/profile_screen.dart`, `flutter_app/lib/widgets/app_shell.dart`, `flutter_app/lib/widgets/time_zone_fix_dialog.dart`, `flutter_app/test/time_zone_fix_test.dart`, `FLUTTER-CONVERT.md`, `FLUTTER-CONVERT-NOTES.md`.
 
 ---
 
@@ -4316,7 +4316,7 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Verified:** `./teven verify`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/paged_list_view.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `flutter_app/lib/screens/organizations/organization_list_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `FLUTTER-CONVERT.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/paged_list_view.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `flutter_app/lib/screens/organizations/organization_list_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/organizations/organization_details_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `FLUTTER-CONVERT.md`.
 
 ---
 
@@ -4330,7 +4330,7 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Verified:** `./teven verify`, `./teven verify-backend`.
 
-**Files changed (primary):** `flutter_app/lib/widgets/create_invitation_form.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/profile/profile_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/test/user_list_screen_test.dart`, `flutter_app/test/user_details_screen_test.dart`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt`, `API_TEMPLATE.md`, `FLUTTER-CONVERT.md`.
+**Files changed (primary):** `../flutter_app/lib/widgets/create_invitation_form.dart`, `flutter_app/lib/screens/users/user_form_screen.dart`, `flutter_app/lib/screens/users/user_details_screen.dart`, `flutter_app/lib/screens/profile/profile_screen.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/test/user_list_screen_test.dart`, `flutter_app/test/user_details_screen_test.dart`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt`, `API_TEMPLATE.md`, `FLUTTER-CONVERT.md`.
 
 ---
 
@@ -4344,7 +4344,7 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/invitation/InvitationResponse.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/invitation/InvitationService.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/invitation/InvitationDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/CustomerDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/inventory/InventoryDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/user/UserDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/organization/OrganizationDao.kt`, `flutter_app/lib/models/invitation.dart`, `flutter_app/lib/core/services/misc_services.dart`, `flutter_app/lib/providers/user_list.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `FLUTTER-CONVERT.md`.
+**Files changed (primary):** `../backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/invitation/InvitationResponse.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/invitation/InvitationRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/invitation/InvitationService.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/invitation/InvitationDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/customer/CustomerDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/inventory/InventoryDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/user/UserDao.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/organization/OrganizationDao.kt`, `flutter_app/lib/models/invitation.dart`, `flutter_app/lib/core/services/misc_services.dart`, `flutter_app/lib/providers/user_list.dart`, `flutter_app/lib/screens/users/user_list_screen.dart`, `flutter_app/lib/screens/customers/customer_list_screen.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_list_screen.dart`, `FLUTTER-CONVERT.md`.
 
 ---
 
@@ -4358,7 +4358,7 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/event/EventServiceTest.kt`, `flutter_app/lib/core/services/list_query.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/test/inventory_details_screen_test.dart`, `FLUTTER-CONVERT.md`.
+**Files changed (primary):** `../backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/service/src/test/kotlin/alphinterplanetary/teven/service/event/EventServiceTest.kt`, `flutter_app/lib/core/services/list_query.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/test/inventory_details_screen_test.dart`, `FLUTTER-CONVERT.md`.
 
 ---
 
@@ -4372,4 +4372,4 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
-**Files changed (primary):** `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/Events.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/CreateEventRequest.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/UpdateEventRequest.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/TestDataProvider.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/models/permissions.dart`, `FLUTTER-CONVERT.md`.
+**Files changed (primary):** `../backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/Events.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/CreateEventRequest.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/UpdateEventRequest.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/TestDataProvider.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/models/permissions.dart`, `FLUTTER-CONVERT.md`.

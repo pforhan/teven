@@ -11,7 +11,7 @@ This document outlines the plan for adding geographic features to Teven, includi
 ## 2. Backend Changes
 
 ### 2.1 Database Schema Updates
-Add geographic fields to `Customers` and `Events` tables in `backend/data`.
+Add geographic fields to `Customers` and `Events` tables in `../backend/data`.
 
 **Table: `Customers`**
 - `latitude`: `Double?`

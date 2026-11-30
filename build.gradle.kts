@@ -41,14 +41,14 @@ subprojects {
 
 tasks.register("generateApiDocs") {
     group = "documentation"
-    description = "Generates API.md from API_TEMPLATE.md and Dokka output."
+    description = "Generates docs/API.md from docs/API_TEMPLATE.md and Dokka output."
 
     dependsOn(":backend:api:dokkaGfm")
     shouldRunAfter(":backend:api:dokkaGfm")
 
     val dokkaOutput = project(":backend:api").layout.buildDirectory.dir("dokka-gfm")
-    val apiTemplate = rootProject.file("API_TEMPLATE.md")
-    val apiOutput = rootProject.file("API.md")
+    val apiTemplate = rootProject.file("docs/API_TEMPLATE.md")
+    val apiOutput = rootProject.file("docs/API.md")
 
     inputs.file(apiTemplate)
     inputs.dir(dokkaOutput)

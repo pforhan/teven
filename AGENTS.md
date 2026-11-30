@@ -9,7 +9,7 @@ This document outlines the conventions and best practices to follow when using L
 - **Modular Architecture:** The backend is designed with a modular structure. Ensure that new code is placed in the appropriate module (`app`, `core`, `data`, `service`, `api`, `auth`).
 - **2-Space Indentation:** Use 2 spaces for indentation in all code files.
 - **No whitespace inside link text:** A link's label must never begin or end with a space. The underline starts in blank space and the hit area extends past the word, which looks broken and is trivially avoidable. Put the separating space in the surrounding sentence, not in the link — `"clicking here."` is three spans (`"clicking "`, `"here"`, `"."`), not one. Applies to Flutter `TextSpan`s and to HTML `<a>` elements.
-- **No citations to removed frontend sources:** Do not name a TypeScript source file (`.ts`, `.tsx`) in a code comment. The original React frontend has been removed, so a comment pointing at one of its files is a citation a reader cannot follow. **Describe the original instead:** "the calendar this replaced branched on the gesture", not a path to a deleted component. Keep the *reasoning* — that is the durable value — and drop the path. **The removed React sources are still citable in `FLUTTER-CONVERT-NOTES.md`,** which is the historical record and keeps them deliberately. Kotlin and Dart files stay citable in comments.
+- **No citations to removed frontend sources:** Do not name a TypeScript source file (`.ts`, `.tsx`) in a code comment. The original React frontend has been removed, so a comment pointing at one of its files is a citation a reader cannot follow. **Describe the original instead:** "the calendar this replaced branched on the gesture", not a path to a deleted component. Keep the *reasoning* — that is the durable value — and drop the path. **The removed React sources are still citable in `docs/FLUTTER-CONVERT-NOTES.md`,** which is the historical record and keeps them deliberately. Kotlin and Dart files stay citable in comments.
 - **Confirmation of changes:** Always run the build and tests to confirm any changes. For the Flutter app that is `./teven verify`; for the backend, `./teven verify-backend` — see the command reference below.
 - **Do not check in code:** Unless specifically instructed to do so, don't set up any git commands.
 
@@ -90,12 +90,12 @@ three files:
 
 | File | Holds |
 |---|---|
-| `FLUTTER-CONVERT.md` | The checklist — the ground rules and every task, with its checkbox |
-| `FLUTTER-CONVERT-DESIGN.md` | Planning and design — resolved decisions, parity matrix, backend-discrepancy survey |
-| `FLUTTER-CONVERT-NOTES.md` | Implementation notes — the dated progress log, one entry per completed phase |
+| `docs/FLUTTER-CONVERT.md` | The checklist — the ground rules and every task, with its checkbox |
+| `docs/FLUTTER-CONVERT-DESIGN.md` | Planning and design — resolved decisions, parity matrix, backend-discrepancy survey |
+| `docs/FLUTTER-CONVERT-NOTES.md` | Implementation notes — the dated progress log, one entry per completed phase |
 
-Task numbers are the same across all three. `FLUTTER-CONVERT.md` is the source of
-truth for what is ported and what is still to do; `FLUTTER-CONVERT-NOTES.md` is
+Task numbers are the same across all three. `docs/FLUTTER-CONVERT.md` is the source of
+truth for what is ported and what is still to do; `docs/FLUTTER-CONVERT-NOTES.md` is
 the source of truth for what actually happened and how it was verified.
 
 - **Verifying changes:** `./teven verify` from the repo root. Run it before
@@ -113,9 +113,9 @@ the source of truth for what actually happened and how it was verified.
 - **After a fresh clone:** `dart run build_runner build` in `flutter_app/` is
   **required** before anything compiles. See "Commits" below.
 - **Doc comments about the original app are load-bearing.** The port is
-  deliberate about where it diverges, and `FLUTTER-CONVERT-NOTES.md` is where
+  deliberate about where it diverges, and `docs/FLUTTER-CONVERT-NOTES.md` is where
   that reasoning lives. When you change behaviour, update the task in
-  `FLUTTER-CONVERT.md` and add a progress entry — a closed task nobody re-reads
+  `docs/FLUTTER-CONVERT.md` and add a progress entry — a closed task nobody re-reads
   is how a regression survives review.
 - **Commit and format:** Dart uses `dart format` (2-space, trailing commas);
   `.freezed.dart` and `.g.dart` are generated and gitignored.
@@ -137,17 +137,17 @@ history does.
 - **Body:** use it only when the *what* and *why* do not fit the subject. Two
   habits from this repo's history are worth keeping:
   - **Reference conversion tasks when relevant**, e.g. `(tasks 1.9-1.13)` or
-    `(Phase 0, tasks 0.9-0.11)`. `FLUTTER-CONVERT.md` is the source of truth
+    `(Phase 0, tasks 0.9-0.11)`. `docs/FLUTTER-CONVERT.md` is the source of truth
     for what was done and why.
   - **Do not restate rationale that is already written down.** If the reasoning,
-    trade-offs, or measurements live in `FLUTTER-CONVERT-NOTES.md`, a summary
+    trade-offs, or measurements live in `docs/FLUTTER-CONVERT-NOTES.md`, a summary
     pointing at them beats a duplicate that will drift.
 - **Footer:** end agent-authored commits with `opencode/bunny` on its own line.
 - **Never `git add -A`** — this repo has a history of stray files being picked up. Stage deliberately with `git add <path>`.
 - **Generated code is not committed.** `flutter_app/.gitignore` excludes `*.freezed.dart` and `*.g.dart` from `build_runner`. Confirm none are staged, and note that this means **`dart run build_runner build` is a required step after every fresh clone** — without it `flutter analyze` reports unresolved constructors and `flutter run` will not compile.
 - **Do not commit unless asked.** See "Do not check in code" above; committing is a separate, explicit instruction.
 
-1.  **Understand the Goal:** Before generating code, make sure you understand the requirements from the PRD and the existing design from the `BACKEND-DESIGN.md` and `API.md` documents.
+1. **Understand the Goal:** Before generating code, make sure you understand the requirements from the PRD and the existing design from the `docs/BACKEND-DESIGN.md` and `docs/API.md` documents.
 2.  **Generate Code:** Generate code that adheres to the principles and conventions outlined in this document.
 3.  **Generate Tests:** After generating the primary code, generate the corresponding unit and/or integration tests.
 4.  **Review and Refine:** Review the generated code and tests to ensure they are correct, efficient, and follow project standards.

@@ -12,13 +12,13 @@ This repository contains the core documentation for the Teven project. As the pr
 
 * Product Requirements Document (PRD):  
   This document outlines the high-level requirements, features, user personas, and functional/non-functional specifications for Teven. It serves as the single source of truth for what Teven aims to achieve.  
-  See [the PRD](PRD.md) for details
+  See [the PRD](docs/PRD.md) for details
 * Backend Engineering Design Specifications:  
   This document details the proposed backend architecture for Teven, including technology choices (Ktor, Exposed, Kotlin Coroutines), modular structure, and API design principles.  
-  See [the backend Eng Design](BACKEND-DESIGN.md) and [API specification](API.md) for more.
+  See [the backend Eng Design](docs/BACKEND-DESIGN.md) and [API specification](docs/API.md) for more.
 * Flutter Conversion Plan:  
   The frontend was rewritten in Flutter (web-first) from the original React SPA. The plan tracks every task, the parity matrix, and decisions made along the way.  
-  See [FLUTTER-CONVERT.md](FLUTTER-CONVERT.md) for the task checklist, [FLUTTER-CONVERT-NOTES.md](FLUTTER-CONVERT-NOTES.md) for progress and history, and [the Flutter app README](flutter_app/README.md) for development setup.
+  See [FLUTTER-CONVERT.md](docs/FLUTTER-CONVERT.md) for the task checklist, [FLUTTER-CONVERT-NOTES.md](docs/FLUTTER-CONVERT-NOTES.md) for progress and history, and [the Flutter app README](flutter_app/README.md) for development setup.
 * **Future Documents:**  
   * Frontend Design Specifications  
   * Database Schema  
@@ -104,7 +104,7 @@ When this variable is set, the application will be populated with a set of test 
 
 The frontend is the Flutter app in `flutter_app/` (Dart, Riverpod, go_router),
 served by the backend. The conversion from the original React SPA is tracked in
-[FLUTTER-CONVERT.md](FLUTTER-CONVERT.md); see its task checklist and progress log
+[FLUTTER-CONVERT.md](docs/FLUTTER-CONVERT.md); see its task checklist and progress log
 for what is ported and what remains.
 
 ### Developing the app
@@ -136,7 +136,7 @@ against the Flutter dev server, `/api` returns a 404. It also needs a fixed
 backend's CORS allow-list cannot name. `./teven dev` sets both. See
 `flutter_app/README.md` for the full flag list.
 
-See [flutter_app/README.md](flutter_app/README.md) for analysis, tests, and code generation commands, [FLUTTER-CONVERT.md](FLUTTER-CONVERT.md) for the full task list, and [FLUTTER-CONVERT-NOTES.md](FLUTTER-CONVERT-NOTES.md) for the progress log.
+See [flutter_app/README.md](flutter_app/README.md) for analysis, tests, and code generation commands, [FLUTTER-CONVERT.md](docs/FLUTTER-CONVERT.md) for the full task list, and [FLUTTER-CONVERT-NOTES.md](docs/FLUTTER-CONVERT-NOTES.md) for the progress log.
 
 ## **Contributing**
 
