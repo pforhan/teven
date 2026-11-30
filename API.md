@@ -267,7 +267,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val longitude: Double?, 
           val formattedAddress: String?, 
           val description: String?, 
-          val customerId: Int?,
+          val customerId: Int?, 
           val openVisibility: Boolean = true
         )
         ```
@@ -290,7 +290,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val rsvps: List<RsvpStatus>, 
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
-          val openVisibility: Boolean = true,
+          val openVisibility: Boolean = true, 
           val numberOfStaffNeeded: Int = 0
         )
         ```
@@ -329,7 +329,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val rsvps: List<RsvpStatus>, 
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
-          val openVisibility: Boolean = true,
+          val openVisibility: Boolean = true, 
           val numberOfStaffNeeded: Int = 0
         )
         ```
@@ -352,8 +352,8 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val staffInvites: StaffInviteDetails?, 
           val organizationId: Int?, 
           val startsAt: String?, 
-          val timezone: String?,
-          val openVisibility: Boolean? = null
+          val timezone: String?, 
+          val openVisibility: Boolean?
         )
         ```
         * When updating the start time, send `startsAt` and `timezone` together. `startsAt` must carry an explicit UTC offset and `timezone` must be an IANA zone id; a naive `startsAt` or an unknown `timezone` is rejected with **400**.
@@ -375,7 +375,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val rsvps: List<RsvpStatus>, 
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
-          val openVisibility: Boolean = true,
+          val openVisibility: Boolean = true, 
           val numberOfStaffNeeded: Int = 0
         )
         ```
@@ -421,7 +421,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val rsvps: List<RsvpStatus>, 
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
-          val openVisibility: Boolean = true,
+          val openVisibility: Boolean = true, 
           val numberOfStaffNeeded: Int = 0
         )
         ```
@@ -801,7 +801,7 @@ data class CreateEventRequest(
   val longitude: Double?, 
   val formattedAddress: String?, 
   val description: String?, 
-  val customerId: Int?,
+  val customerId: Int?, 
   val openVisibility: Boolean = true
 )
 
@@ -876,7 +876,7 @@ data class EventResponse(
   val rsvps: List<RsvpStatus>, 
   val organization: OrganizationResponse, 
   val openInvitation: Boolean = false, 
-  val openVisibility: Boolean = true,
+  val openVisibility: Boolean = true, 
   val numberOfStaffNeeded: Int = 0
 )
 
@@ -1033,8 +1033,8 @@ data class UpdateEventRequest(
   val staffInvites: StaffInviteDetails?, 
   val organizationId: Int?, 
   val startsAt: String?, 
-  val timezone: String?,
-  val openVisibility: Boolean? = null
+  val timezone: String?, 
+  val openVisibility: Boolean?
 )
 
 data class UpdateInventoryItemRequest(

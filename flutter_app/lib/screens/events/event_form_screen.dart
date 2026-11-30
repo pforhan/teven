@@ -594,7 +594,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                     title: const Text('Open visibility to all staff'),
                     subtitle: Text(
                       open
-                          ? 'Open invitation makes this event visible to same-org staff.'
+                          ? 'Open invitation makes this event visible to staff in your organization.'
                           : 'When off, only invited staff and event managers can see this event.',
                     ),
                     onChanged: open
@@ -605,7 +605,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                     value: open,
                     title: const Text('Open invitation to all staff'),
                     subtitle: const Text(
-                      'When on, same-org staff can RSVP themselves.',
+                      'When on, staff in your organization can RSVP themselves.',
                     ),
                     onChanged: (v) => setModalState(() {
                       open = v ?? false;
@@ -1194,7 +1194,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text(
-                                      'Open invitation makes this event visible to same-org staff.',
+                                      'Open invitation makes this event visible to staff in your organization.',
                                       style: theme.textTheme.bodySmall,
                                     ),
                                   ),
