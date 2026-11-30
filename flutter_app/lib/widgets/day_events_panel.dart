@@ -383,8 +383,20 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
                   readerZone: readerZone,
                   showOrganization: showOrganization,
                   currentUserId: currentUserId,
-                  rsvpPending: _rsvpPending.contains(event.eventId),
-                  onRsvp: canJoinEvent(event)
+                  rsvpEnabled:
+                      canJoinEvent(event) &&
+                      !_rsvpPending.contains(event.eventId),
+                  rsvpDisabledMessage: () {
+                    if (canJoinEvent(event)) return null;
+                    if (!widget.showRsvpActions) return null;
+                    if (!canAssignSelf) return 'No permission to RSVP';
+                    if (currentUserId == null) return 'No permission to RSVP';
+                    if (event.organization.organizationId != myOrgId) {
+                      return 'Cannot join — not in organization';
+                    }
+                    return 'Invitation required';
+                  }(),
+                  onRsvp: widget.showRsvpActions
                       ? (availability) => unawaited(_rsvp(event, availability))
                       : null,
                   onTap: widget.interactive
@@ -525,7 +537,8 @@ class _EventRow extends StatelessWidget {
     required this.showOrganization,
     required this.onTap,
     this.currentUserId,
-    this.rsvpPending = false,
+    this.rsvpEnabled = false,
+    this.rsvpDisabledMessage,
     this.onRsvp,
   });
 
@@ -534,7 +547,8 @@ class _EventRow extends StatelessWidget {
   final bool showOrganization;
   final VoidCallback? onTap;
   final int? currentUserId;
-  final bool rsvpPending;
+  final bool rsvpEnabled;
+  final String? rsvpDisabledMessage;
   final ValueChanged<String>? onRsvp;
 
   @override
@@ -588,7 +602,8 @@ class _EventRow extends StatelessWidget {
         ? null
         : RsvpButtons(
             currentAvailability: mine,
-            enabled: !rsvpPending,
+            enabled: rsvpEnabled,
+            disabledMessage: rsvpDisabledMessage,
             onSelected: onRsvp!,
           );
 

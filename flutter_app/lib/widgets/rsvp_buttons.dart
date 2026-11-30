@@ -15,6 +15,7 @@ class RsvpButtons extends StatelessWidget {
     required this.onSelected,
     this.enabled = true,
     this.wrap = true,
+    this.disabledMessage,
   });
 
   /// The user's current RSVP availability, or null/needsAction for no response.
@@ -29,15 +30,20 @@ class RsvpButtons extends StatelessWidget {
   /// Whether buttons wrap onto multiple lines when space is tight.
   final bool wrap;
 
+  /// Shown as a tooltip for the whole control when [enabled] is false.
+  final String? disabledMessage;
+
   @override
   Widget build(BuildContext context) {
     final current = currentAvailability == RsvpAvailability.needsAction
         ? null
         : currentAvailability;
+    final showBlockTooltip = !enabled && disabledMessage != null;
+    String? tooltip(String value) => showBlockTooltip ? null : value;
     final children = [
       _RsvpIconButton(
         icon: Icons.check,
-        tooltip: 'RSVP Yes',
+        tooltip: tooltip('RSVP Yes'),
         semanticLabel: 'RSVP Yes',
         selected: current == RsvpAvailability.accepted,
         selectedColor: TevenTheme.success,
@@ -46,7 +52,7 @@ class RsvpButtons extends StatelessWidget {
       ),
       _RsvpIconButton(
         icon: Icons.question_mark,
-        tooltip: 'RSVP Maybe',
+        tooltip: tooltip('RSVP Maybe'),
         semanticLabel: 'RSVP Maybe',
         selected: current == RsvpAvailability.tentative,
         selectedColor: Theme.of(context).colorScheme.primary,
@@ -55,7 +61,7 @@ class RsvpButtons extends StatelessWidget {
       ),
       _RsvpIconButton(
         icon: Icons.close,
-        tooltip: 'RSVP No',
+        tooltip: tooltip('RSVP No'),
         semanticLabel: 'RSVP No',
         selected: current == RsvpAvailability.declined,
         selectedColor: TevenTheme.danger,
@@ -64,15 +70,16 @@ class RsvpButtons extends StatelessWidget {
       ),
       _RsvpIconButton(
         icon: Icons.undo,
-        tooltip: 'Clear RSVP',
+        tooltip: tooltip('Clear RSVP'),
         semanticLabel: 'Clear RSVP',
         selected: false,
         enabled: enabled && current != null,
         onPressed: () => onSelected(RsvpAvailability.needsAction),
       ),
     ];
+    Widget content;
     if (!wrap) {
-      return Row(
+      content = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < children.length; i++) ...[
@@ -81,8 +88,13 @@ class RsvpButtons extends StatelessWidget {
           ],
         ],
       );
+    } else {
+      content = Wrap(spacing: 4, runSpacing: 4, children: children);
     }
-    return Wrap(spacing: 4, runSpacing: 4, children: children);
+    if (showBlockTooltip) {
+      return Tooltip(message: disabledMessage!, child: content);
+    }
+    return content;
   }
 }
 
@@ -101,7 +113,7 @@ class _RsvpIconButton extends StatelessWidget {
   });
 
   final IconData icon;
-  final String tooltip;
+  final String? tooltip;
   final String semanticLabel;
   final bool selected;
   final VoidCallback onPressed;

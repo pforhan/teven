@@ -201,6 +201,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     String readerZone, {
     required bool showOrganization,
     required bool Function(EventResponse) canJoin,
+    required String? Function(EventResponse) disabledMessage,
   }) => [
     ListColumn<EventResponse>(
       key: 'title',
@@ -259,6 +260,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
         currentUserId: currentUserId,
         onRsvp: (availability) => unawaited(_rsvp(event, availability)),
         enabled: canJoin(event),
+        disabledMessage: disabledMessage(event),
       ),
     ),
   ];
@@ -355,6 +357,27 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                       event.openVisibility ||
                       hasRsvpRow ||
                       isManager;
+                },
+                disabledMessage: (event) {
+                  if (!canAssignSelf) return 'No permission to RSVP';
+                  if (currentUserId == null) return 'No permission to RSVP';
+                  if (event.organization.organizationId != myOrgId) {
+                    return 'Cannot join — not in organization';
+                  }
+                  final isManager =
+                      canManageGlobal ||
+                      (canManage &&
+                          event.organization.organizationId == myOrgId);
+                  final hasRsvpRow = event.rsvps.any(
+                    (r) => r.userId == currentUserId,
+                  );
+                  final canJoin =
+                      event.openInvitation ||
+                      event.openVisibility ||
+                      hasRsvpRow ||
+                      isManager;
+                  if (canJoin) return null;
+                  return 'Invitation required';
                 },
               ),
               idOf: (event) => event.eventId,
@@ -490,12 +513,14 @@ class _RsvpCell extends StatelessWidget {
     required this.currentUserId,
     required this.onRsvp,
     required this.enabled,
+    this.disabledMessage,
   });
 
   final EventResponse event;
   final int? currentUserId;
   final ValueChanged<String> onRsvp;
   final bool enabled;
+  final String? disabledMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -510,6 +535,7 @@ class _RsvpCell extends StatelessWidget {
       onSelected: onRsvp,
       wrap: false,
       enabled: enabled,
+      disabledMessage: disabledMessage,
     );
   }
 }
