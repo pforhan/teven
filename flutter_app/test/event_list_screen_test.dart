@@ -34,6 +34,7 @@ void main() {
 
   const viewEvents = 'VIEW_EVENTS_ORGANIZATION';
   const manageEvents = 'MANAGE_EVENTS_ORGANIZATION';
+  const assignToEventsSelf = 'ASSIGN_TO_EVENTS_SELF';
 
   /// An event on the wire, hand-built rather than generated from the model.
   Map<String, dynamic> eventJson({
@@ -109,7 +110,11 @@ void main() {
   StubAdapter eventAdapter({
     List<Map<String, dynamic>> events = const [],
     int total = 0,
-    List<String> permissions = const [viewEvents, manageEvents],
+    List<String> permissions = const [
+      viewEvents,
+      manageEvents,
+      assignToEventsSelf,
+    ],
     StubResponse? failure,
     StubResponse Function(RequestOptions options)? forMutations,
   }) => contextAdapter(
@@ -235,6 +240,21 @@ void main() {
   Future<void> pickStartDate(WidgetTester tester, DateTime target) async {
     await tester.tap(find.byType(TextFormField).first);
     await tester.pumpAndSettle();
+    final now = DateTime.now().toUtc();
+    final initial = DateTime(now.year, now.month, now.day);
+    final targetDay = DateTime(target.year, target.month, target.day);
+    var cursor = DateTime(initial.year, initial.month);
+    final targetMonth = DateTime(targetDay.year, targetDay.month);
+    while (cursor.isBefore(targetMonth)) {
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      cursor = DateTime(cursor.year, cursor.month + 1);
+    }
+    while (cursor.isAfter(targetMonth)) {
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      cursor = DateTime(cursor.year, cursor.month - 1);
+    }
     await tester.tap(find.text('${target.day}').last);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'OK'));

@@ -307,10 +307,27 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
     final showBlockingLoader = _loading && !hasContent;
     final showBar = _showLoadingBar && _loading;
     final showOrganization = widget.organizationId == null;
-    final canRsvp =
-        widget.showRsvpActions &&
-        ref.watch(permissionGateProvider).has(Permission.assignToEventsSelf);
-    final currentUserId = ref.watch(userContextProvider)?.user.userId;
+    final gate = ref.watch(permissionGateProvider);
+    final canAssignSelf = gate.has(Permission.assignToEventsSelf);
+    final canManageGlobal = gate.has(Permission.manageEventsGlobal);
+    final canManageOrg = gate.has(Permission.manageEventsOrganization);
+    final userContext = ref.watch(userContextProvider);
+    final currentUserId = userContext?.user.userId;
+    final myOrgId = userContext?.user.organization.organizationId;
+    bool canJoinEvent(EventResponse event) {
+      if (!widget.showRsvpActions || !canAssignSelf || currentUserId == null) {
+        return false;
+      }
+      if (event.organization.organizationId != myOrgId) return false;
+      final isManager =
+          canManageGlobal ||
+          (canManageOrg && event.organization.organizationId == myOrgId);
+      final hasRsvpRow = event.rsvps.any((r) => r.userId == currentUserId);
+      return event.openInvitation ||
+          event.openVisibility ||
+          hasRsvpRow ||
+          isManager;
+    }
 
     final orgLabel = widget.organizationName;
     final body = Padding(
@@ -365,9 +382,9 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
                   event: event,
                   readerZone: readerZone,
                   showOrganization: showOrganization,
-                  currentUserId: canRsvp ? currentUserId : null,
+                  currentUserId: currentUserId,
                   rsvpPending: _rsvpPending.contains(event.eventId),
-                  onRsvp: canRsvp
+                  onRsvp: canJoinEvent(event)
                       ? (availability) => unawaited(_rsvp(event, availability))
                       : null,
                   onTap: widget.interactive

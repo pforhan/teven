@@ -200,6 +200,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     int? currentUserId,
     String readerZone, {
     required bool showOrganization,
+    required bool Function(EventResponse) canJoin,
   }) => [
     ListColumn<EventResponse>(
       key: 'title',
@@ -257,6 +258,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
         event: event,
         currentUserId: currentUserId,
         onRsvp: (availability) => unawaited(_rsvp(event, availability)),
+        enabled: canJoin(event),
       ),
     ),
   ];
@@ -265,7 +267,11 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
   Widget build(BuildContext context) {
     final gate = ref.watch(permissionGateProvider);
     final canManage = gate.has(Permission.manageEventsOrganization);
-    final currentUserId = ref.watch(userContextProvider)?.user.userId;
+    final canManageGlobal = gate.has(Permission.manageEventsGlobal);
+    final canAssignSelf = gate.has(Permission.assignToEventsSelf);
+    final userContext = ref.watch(userContextProvider);
+    final currentUserId = userContext?.user.userId;
+    final myOrgId = userContext?.user.organization.organizationId;
     final isAllOrganizations = ref.watch(isAllOrganizationsProvider);
     final organizationId = ref.watch(queryOrganizationIdProvider);
     final tz = ref.watch(timeZoneControllerProvider);
@@ -333,6 +339,23 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 currentUserId,
                 readerZone,
                 showOrganization: isAllOrganizations,
+                canJoin: (event) {
+                  if (!canAssignSelf || currentUserId == null) return false;
+                  if (event.organization.organizationId != myOrgId) {
+                    return false;
+                  }
+                  final isManager =
+                      canManageGlobal ||
+                      (canManage &&
+                          event.organization.organizationId == myOrgId);
+                  final hasRsvpRow = event.rsvps.any(
+                    (r) => r.userId == currentUserId,
+                  );
+                  return event.openInvitation ||
+                      event.openVisibility ||
+                      hasRsvpRow ||
+                      isManager;
+                },
               ),
               idOf: (event) => event.eventId,
               emptyMessage: 'No events found.',
@@ -466,11 +489,13 @@ class _RsvpCell extends StatelessWidget {
     required this.event,
     required this.currentUserId,
     required this.onRsvp,
+    required this.enabled,
   });
 
   final EventResponse event;
   final int? currentUserId;
   final ValueChanged<String> onRsvp;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -484,6 +509,7 @@ class _RsvpCell extends StatelessWidget {
       currentAvailability: mine,
       onSelected: onRsvp,
       wrap: false,
+      enabled: enabled,
     );
   }
 }
