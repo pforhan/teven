@@ -584,6 +584,37 @@ void main() {
       expect(kRsvpCleared, RsvpAvailability.needsAction);
     });
 
+    testWidgets(
+      'open-visibility event is not joinable without invitation, row, or manage permission',
+      (tester) async {
+        final today = formatLocalDate(DateTime.now().toUtc());
+        final adapter = eventAdapter(
+          permissions: const [viewEvents, assignToEventsSelf],
+          events: [
+            eventJson(
+              id: 6,
+              title: 'Fence Repair',
+              date: today,
+              // openInvitation defaults false, openVisibility defaults true.
+            ),
+          ],
+        );
+        await openList(tester, adapter);
+
+        expect(find.byTooltip('Invitation required'), findsOneWidget);
+        await tester.tap(rsvpButtonFor('Fence Repair', Icons.check));
+        await tester.pump();
+        await settleRequests(tester);
+
+        expect(
+          adapter.requests.where(
+            (o) => o.method == 'POST' && o.path == '/api/events/6/rsvp',
+          ),
+          isEmpty,
+        );
+      },
+    );
+
     testWidgets("the current answer is read from this user's own RSVP", (
       tester,
     ) async {

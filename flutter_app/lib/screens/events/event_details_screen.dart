@@ -399,10 +399,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
         gate.has(Permission.assignToEventsSelf) &&
         event.organization.organizationId ==
             userContext?.user.organization.organizationId &&
-        (event.openInvitation ||
-            event.openVisibility ||
-            hasRsvpRow ||
-            canManage);
+        (event.openInvitation || hasRsvpRow || canManage);
 
     return Scaffold(
       body: SelectionArea(

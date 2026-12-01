@@ -153,7 +153,7 @@ class EventService(
     val event = eventDao.getEventById(eventId)
       ?: throw NoSuchElementException("Event not found")
 
-    if (!canViewOrJoinEvent(authContext, event)) {
+    if (!canViewEvent(authContext, event)) {
       throw NoSuchElementException("Event not found")
     }
 
@@ -165,9 +165,9 @@ class EventService(
       throw IllegalAccessException("User not authorized to RSVP to this event")
     }
 
-    val canJoin = isEffectivelyOpen(event) || hasRsvpRow(authContext, event) || canManageEvent(authContext, event)
+    val canJoin = event.openInvitation || hasRsvpRow(authContext, event) || canManageEvent(authContext, event)
     if (!canJoin) {
-      throw NoSuchElementException("Event not found")
+      throw IllegalAccessException("User not authorized to RSVP to this event")
     }
 
     val normalizedAvailability = when (availability) {
@@ -211,11 +211,7 @@ class EventService(
     return hasRsvpRow(authContext, event)
   }
 
-  private fun canViewOrJoinEvent(authContext: AuthContext, event: EventResponse): Boolean {
-    if (canManageEvent(authContext, event)) return true
-    if (event.organization.organizationId != authContext.organizationId) return false
-    return isEffectivelyOpen(event) || hasRsvpRow(authContext, event)
-  }
+
 
   private fun resolveZone(timezone: String?): String {
     val zone = timezone ?: DEFAULT_TIME_ZONE

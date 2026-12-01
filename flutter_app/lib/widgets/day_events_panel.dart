@@ -323,10 +323,7 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
           canManageGlobal ||
           (canManageOrg && event.organization.organizationId == myOrgId);
       final hasRsvpRow = event.rsvps.any((r) => r.userId == currentUserId);
-      return event.openInvitation ||
-          event.openVisibility ||
-          hasRsvpRow ||
-          isManager;
+      return event.openInvitation || hasRsvpRow || isManager;
     }
 
     final orgLabel = widget.organizationName;

@@ -353,10 +353,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                   final hasRsvpRow = event.rsvps.any(
                     (r) => r.userId == currentUserId,
                   );
-                  return event.openInvitation ||
-                      event.openVisibility ||
-                      hasRsvpRow ||
-                      isManager;
+                  return event.openInvitation || hasRsvpRow || isManager;
                 },
                 disabledMessage: (event) {
                   if (!canAssignSelf) return 'No permission to RSVP';
@@ -372,10 +369,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                     (r) => r.userId == currentUserId,
                   );
                   final canJoin =
-                      event.openInvitation ||
-                      event.openVisibility ||
-                      hasRsvpRow ||
-                      isManager;
+                      event.openInvitation || hasRsvpRow || isManager;
                   if (canJoin) return null;
                   return 'Invitation required';
                 },

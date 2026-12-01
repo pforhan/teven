@@ -499,12 +499,32 @@ class EventServiceTest {
     coEvery { eventDao.rsvpToEvent(1, 2, "accepted") } returns event.copy(
       rsvps = listOf(alphainterplanetary.teven.api.model.event.RsvpStatus(2, "Staff", "staff@example.com", "accepted"))
     )
-    val staff = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.ASSIGN_TO_EVENTS_SELF))
+    val staff = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION, Permission.ASSIGN_TO_EVENTS_SELF),
+    )
 
     val result = eventService.rsvpToEvent(staff, 1, 2, "accepted")
 
     assertEquals(1, result.eventId)
     coVerify { eventDao.rsvpToEvent(1, 2, "accepted") }
+  }
+
+  @Test
+  fun `rsvp is denied for open visibility only event without invitation, row, or manage permission`() = runBlocking {
+    val event = eventResponse().copy(openVisibility = true, openInvitation = false)
+    coEvery { eventDao.getEventById(1) } returns event
+    val staff = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION, Permission.ASSIGN_TO_EVENTS_SELF),
+    )
+
+    val exception = runCatching { eventService.rsvpToEvent(staff, 1, 2, "accepted") }.exceptionOrNull()
+
+    assertEquals(IllegalAccessException::class.java, exception?.javaClass)
+    coVerify(exactly = 0) { eventDao.rsvpToEvent(any(), any(), any()) }
   }
 
   @Test

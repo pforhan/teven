@@ -178,7 +178,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
 
 * `POST /api/events/{eventId}/rsvp`: RSVP to an event.
     * Authentication: Required.
-    * Permissions: `ASSIGN_TO_EVENTS_SELF`. The caller must be in the same organization as the event, and may RSVP only when the event is effectively open (`openVisibility` or `openInvitation`), the caller already has an RSVP row, or the caller can manage the event. Invisible events return **404**.
+    * Permissions: `ASSIGN_TO_EVENTS_SELF`. The caller must be in the same organization as the event, and may RSVP only when the event has `openInvitation`, the caller already has an RSVP row, or the caller can manage the event in scope. `openVisibility` allows viewing but does not by itself allow self-RSVP. Invisible events return **404**.
     * Request:
         <!-- DATA_MODEL_RsvpRequest -->
         * `availability` must be one of `accepted`, `declined`, `tentative`, or `needs_action`.
