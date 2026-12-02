@@ -302,6 +302,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
         numberOfStaffNeeded: event.numberOfStaffNeeded,
         selectedUserIds: event.rsvps.map((r) => r.userId).toList(),
         availableUsers: usersResp.items,
+        isPastEvent: event.hasEnded,
         onEditAllDetails: () {
           if (mounted) context.go(AppRoutes.eventEditPath(widget.eventId));
         },
@@ -1014,7 +1015,10 @@ class _Sidebar extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         _AvailabilityCard(
-          canJoin: canJoin,
+          enabled: canJoin && !event.isRsvpClosed,
+          disabledMessage: event.isRsvpClosed
+              ? 'This event is too far in the past to RSVP.'
+              : (canJoin ? null : "You can't RSVP to this event."),
           myRsvpStatus: myRsvpStatus,
           submitting: submitting,
           onRsvp: onRsvp,
@@ -1035,13 +1039,15 @@ class _Sidebar extends ConsumerWidget {
 /// "Your Availability" — this user's RSVP for the event.
 class _AvailabilityCard extends StatelessWidget {
   const _AvailabilityCard({
-    required this.canJoin,
+    required this.enabled,
+    required this.disabledMessage,
     required this.myRsvpStatus,
     required this.submitting,
     required this.onRsvp,
   });
 
-  final bool canJoin;
+  final bool enabled;
+  final String? disabledMessage;
   final String? myRsvpStatus;
   final bool submitting;
   final ValueChanged<String> onRsvp;
@@ -1063,7 +1069,7 @@ class _AvailabilityCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            if (canJoin)
+            if (enabled)
               RsvpButtons(
                 currentAvailability: myRsvpStatus,
                 enabled: !submitting,
@@ -1071,7 +1077,7 @@ class _AvailabilityCard extends StatelessWidget {
               )
             else
               Text(
-                "You can't RSVP to this event.",
+                disabledMessage ?? "You can't RSVP to this event.",
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.secondary,
                 ),

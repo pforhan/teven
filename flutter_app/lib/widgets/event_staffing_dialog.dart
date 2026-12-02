@@ -25,6 +25,7 @@ Future<EventStaffingResult?> showEventStaffingDialog({
   required List<int> selectedUserIds,
   required List<UserResponse> availableUsers,
   VoidCallback? onEditAllDetails,
+  bool isPastEvent = false,
 }) async {
   final neededController = TextEditingController(text: '$numberOfStaffNeeded');
   bool open = openInvitation;
@@ -43,6 +44,38 @@ Future<EventStaffingResult?> showEventStaffingDialog({
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (isPastEvent) ...[
+                  Card(
+                    color: Theme.of(ctx).colorScheme.tertiaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Theme.of(ctx)
+                                .colorScheme
+                                .onTertiaryContainer,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'This event is in the past. Review staffing changes carefully.',
+                              style: Theme.of(ctx).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(ctx)
+                                        .colorScheme
+                                        .onTertiaryContainer,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 NumberField(
                   controller: neededController,
                   label: 'Number of Staff Needed',

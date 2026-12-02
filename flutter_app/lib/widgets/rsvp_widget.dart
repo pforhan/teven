@@ -106,7 +106,11 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
                   enabled:
                       !_pending.contains(events[i].eventId) &&
                       canRsvp &&
-                      myOrgId == events[i].organization.organizationId,
+                      myOrgId == events[i].organization.organizationId &&
+                      !events[i].isRsvpClosed,
+                  disabledMessage: events[i].isRsvpClosed
+                      ? 'This event is too far in the past to RSVP.'
+                      : null,
                   onAnswer: (availability) => _answer(events[i], availability),
                 ),
               ],
@@ -181,12 +185,14 @@ class _RsvpRow extends StatelessWidget {
     required this.event,
     required this.readerZone,
     required this.enabled,
+    this.disabledMessage,
     required this.onAnswer,
   });
 
   final EventResponse event;
   final String readerZone;
   final bool enabled;
+  final String? disabledMessage;
   final ValueChanged<String> onAnswer;
 
   @override
@@ -218,6 +224,7 @@ class _RsvpRow extends StatelessWidget {
         RsvpButtons(
           currentAvailability: RsvpAvailability.needsAction,
           enabled: enabled,
+          disabledMessage: disabledMessage,
           onSelected: onAnswer,
         ),
       ],

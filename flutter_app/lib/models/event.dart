@@ -76,6 +76,17 @@ abstract class EventResponse with _$EventResponse {
 
   /// The hour the event starts in its own [timezone].
   int get startHour => startAt.hour;
+
+  /// Whether the event has ended (based on start + duration).
+  bool get hasEnded => DateTime.now().toUtc().isAfter(
+    instant.add(Duration(minutes: durationMinutes)),
+  );
+
+  /// Whether RSVP changes are no longer allowed because the event is too far in
+  /// the past. Same-day/near-term changes are allowed for usability: RSVP
+  /// remains open for 24 hours after the event starts.
+  bool get isRsvpClosed =>
+      DateTime.now().toUtc().isAfter(instant.add(const Duration(hours: 24)));
 }
 
 /// One inventory line on an event.

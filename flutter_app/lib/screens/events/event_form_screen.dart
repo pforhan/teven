@@ -71,6 +71,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   /// Mirrored out of [_date] so the "other events" panel follows the picker.
   String _dateValue = '';
   bool _showMoreDetails = false;
+  bool _loadedEventIsPast = false;
   ApiException? _error;
 
   /// Location autofill latch: set by the user's own typing and by
@@ -255,6 +256,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         _eventZone = event.timezone;
         _dateValue = _date.text;
         _locationTakenOver = loadedLocation.trim().isNotEmpty;
+        _loadedEventIsPast = event.hasEnded;
         if (event.customer != null) {
           _availableCustomers = [event.customer!];
         }
@@ -583,6 +585,38 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_loadedEventIsPast) ...[
+                    Card(
+                      color: Theme.of(ctx).colorScheme.tertiaryContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              color: Theme.of(ctx)
+                                  .colorScheme
+                                  .onTertiaryContainer,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'This event is in the past. Review staffing changes carefully.',
+                                style: Theme.of(ctx).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(ctx)
+                                          .colorScheme
+                                          .onTertiaryContainer,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   NumberField(
                     controller: neededController,
                     label: 'Number of Staff Needed',
@@ -959,6 +993,33 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                     _isCreate ? 'Create New Event' : 'Edit Event',
                     style: theme.textTheme.titleLarge,
                   ),
+                  if (_isEdit && _loadedEventIsPast) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      color: theme.colorScheme.tertiaryContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              color: theme.colorScheme.onTertiaryContainer,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'This event is in the past. Review changes carefully, especially staffing and RSVPs.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onTertiaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 16),
                     ErrorDisplay.fromException(_error!),

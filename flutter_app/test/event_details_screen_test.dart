@@ -36,7 +36,7 @@ void main() {
   Map<String, dynamic> eventJson({
     int id = 42,
     String title = 'Fall Cleanup',
-    String date = '2026-10-19',
+    String date = '2027-10-19',
     String time = '08:00',
     String timezone = 'UTC',
     String? startsAt,
@@ -184,8 +184,8 @@ void main() {
       adapter.requests.where((o) {
         return o.method == 'GET' &&
             o.path == '/api/events' &&
-            o.queryParameters['startDate'] == '2026-10-19' &&
-            o.queryParameters['endDate'] == '2026-10-19';
+            o.queryParameters['startDate'] == '2027-10-19' &&
+            o.queryParameters['endDate'] == '2027-10-19';
       }).firstOrNull;
 
   Finder rsvpButton(String tooltip) =>
@@ -211,7 +211,7 @@ void main() {
       await openDetails(tester, detailsAdapter());
 
       expect(find.text('Fall Cleanup'), findsOneWidget);
-      expect(find.text('2026-10-19'), findsOneWidget);
+      expect(find.text('2027-10-19'), findsOneWidget);
       // 7.20: time renders in the reader's zone (`DateFormat.jm`), with the
       // event's own zone shown only when it differs. Match flexibly: intl may
       // use a narrow no-break space before AM/PM.
@@ -406,6 +406,25 @@ void main() {
   });
 
   group('RSVP', () {
+    testWidgets('past event disables RSVP with clear feedback', (tester) async {
+      final adapter = detailsAdapter(
+        event: eventJson(
+          startsAt: DateTime.now()
+              .toUtc()
+              .subtract(const Duration(hours: 25))
+              .toIso8601String(),
+        ),
+      );
+      await openDetails(tester, adapter);
+
+      expect(
+        find.text('This event is too far in the past to RSVP.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('RSVP Yes'), findsNothing);
+      expect(find.byTooltip('RSVP No'), findsNothing);
+    });
+
     testWidgets('RSVP Yes posts accepted and updates in place', (tester) async {
       final adapter = detailsAdapter();
       await openDetails(tester, adapter);
@@ -634,8 +653,8 @@ void main() {
       // organization and this event's id to leave out.
       final query = otherEventsQuery(adapter);
       expect(query, isNotNull);
-      expect(query!.queryParameters['startDate'], '2026-10-19');
-      expect(query.queryParameters['endDate'], '2026-10-19');
+      expect(query!.queryParameters['startDate'], '2027-10-19');
+      expect(query.queryParameters['endDate'], '2027-10-19');
       expect(query.queryParameters['organizationId'], 1);
     });
   });

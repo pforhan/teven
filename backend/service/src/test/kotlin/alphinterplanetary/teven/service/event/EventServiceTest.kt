@@ -3,6 +3,7 @@ package alphainterplanetary.teven.service.event
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.api.model.event.CreateEventRequest
 import alphainterplanetary.teven.api.model.event.EventResponse
+import alphainterplanetary.teven.api.model.event.RsvpStatus
 import alphainterplanetary.teven.api.model.event.StaffInviteDetails
 import alphainterplanetary.teven.api.model.event.UpdateEventRequest
 import alphainterplanetary.teven.api.model.organization.OrganizationResponse
@@ -14,11 +15,12 @@ import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
-import java.time.Instant
 
 class EventServiceTest {
 
@@ -449,7 +451,7 @@ class EventServiceTest {
     val lockedEvent = eventResponse().copy(
       openVisibility = false,
       openInvitation = false,
-      rsvps = listOf(alphainterplanetary.teven.api.model.event.RsvpStatus(2, "Staff", "staff@example.com", "needs_action")),
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "needs_action")),
     )
     coEvery { eventDao.getEventById(1) } returns lockedEvent
     val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
@@ -494,10 +496,14 @@ class EventServiceTest {
 
   @Test
   fun `rsvp succeeds for open invitation same-org user with self assign`() = runBlocking {
-    val event = eventResponse().copy(openVisibility = false, openInvitation = true)
+    val event = eventResponse().copy(
+      openVisibility = false,
+      openInvitation = true,
+      startsAt = Instant.now().plus(Duration.ofHours(2)).toString(),
+    )
     coEvery { eventDao.getEventById(1) } returns event
     coEvery { eventDao.rsvpToEvent(1, 2, "accepted") } returns event.copy(
-      rsvps = listOf(alphainterplanetary.teven.api.model.event.RsvpStatus(2, "Staff", "staff@example.com", "accepted"))
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "accepted"))
     )
     val staff = AuthContext(
       userId = 2,
@@ -525,6 +531,48 @@ class EventServiceTest {
 
     assertEquals(IllegalAccessException::class.java, exception?.javaClass)
     coVerify(exactly = 0) { eventDao.rsvpToEvent(any(), any(), any()) }
+  }
+
+  @Test
+  fun `rsvp is rejected when event started more than 24 hours ago`() = runBlocking {
+    val event = eventResponse().copy(
+      openInvitation = true,
+      startsAt = Instant.now().minus(Duration.ofHours(25)).toString(),
+    )
+    coEvery { eventDao.getEventById(1) } returns event
+    val staff = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION, Permission.ASSIGN_TO_EVENTS_SELF),
+    )
+
+    val exception = runCatching { eventService.rsvpToEvent(staff, 1, 2, "accepted") }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("This event is too far in the past to RSVP", exception?.message)
+    coVerify(exactly = 0) { eventDao.rsvpToEvent(any(), any(), any()) }
+  }
+
+  @Test
+  fun `rsvp is allowed within 24 hours after event start`() = runBlocking {
+    val event = eventResponse().copy(
+      openInvitation = true,
+      startsAt = Instant.now().minus(Duration.ofHours(23)).toString(),
+    )
+    coEvery { eventDao.getEventById(1) } returns event
+    coEvery { eventDao.rsvpToEvent(1, 2, "tentative") } returns event.copy(
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "tentative"))
+    )
+    val staff = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION, Permission.ASSIGN_TO_EVENTS_SELF),
+    )
+
+    val result = eventService.rsvpToEvent(staff, 1, 2, "tentative")
+
+    assertEquals(1, result.eventId)
+    coVerify { eventDao.rsvpToEvent(1, 2, "tentative") }
   }
 
   @Test

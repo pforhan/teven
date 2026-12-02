@@ -9,6 +9,7 @@ import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.event.EventDao
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.service.organization.OrganizationService
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -170,6 +171,11 @@ class EventService(
       throw IllegalAccessException("User not authorized to RSVP to this event")
     }
 
+    val eventStart = Instant.parse(event.startsAt)
+    if (Instant.now().isAfter(eventStart + RSVP_PAST_EVENT_GRACE_PERIOD)) {
+      throw BadRequestException("This event is too far in the past to RSVP")
+    }
+
     val normalizedAvailability = when (availability) {
       "accepted", "declined", "tentative", "needs_action" -> availability
       else -> throw BadRequestException("Invalid RSVP availability: $availability")
@@ -236,4 +242,5 @@ class EventService(
 
 }
 
+private val RSVP_PAST_EVENT_GRACE_PERIOD: Duration = Duration.ofHours(24)
 private const val DEFAULT_TIME_ZONE = "UTC"

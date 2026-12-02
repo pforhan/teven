@@ -342,6 +342,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 readerZone,
                 showOrganization: isAllOrganizations,
                 canJoin: (event) {
+                  if (event.isRsvpClosed) return false;
                   if (!canAssignSelf || currentUserId == null) return false;
                   if (event.organization.organizationId != myOrgId) {
                     return false;
@@ -356,6 +357,9 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                   return event.openInvitation || hasRsvpRow || isManager;
                 },
                 disabledMessage: (event) {
+                  if (event.isRsvpClosed) {
+                    return 'This event is too far in the past to RSVP.';
+                  }
                   if (!canAssignSelf) return 'No permission to RSVP';
                   if (currentUserId == null) return 'No permission to RSVP';
                   if (event.organization.organizationId != myOrgId) {

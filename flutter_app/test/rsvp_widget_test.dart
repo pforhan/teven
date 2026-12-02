@@ -20,7 +20,7 @@ void main() {
   Map<String, dynamic> eventJson({
     required int id,
     String title = 'Rooftop Garden Maintenance',
-    String date = '2026-10-24',
+    String date = '2027-10-24',
     String time = '11:00',
     String timezone = 'UTC',
     String? startsAt,
@@ -94,7 +94,7 @@ void main() {
         adapter: rsvpAdapter(
           requested: [
             eventJson(id: 61),
-            eventJson(id: 62, title: 'Soil delivery', date: '2026-10-27'),
+            eventJson(id: 62, title: 'Soil delivery', date: '2027-10-27'),
           ],
         ),
       );
@@ -107,7 +107,7 @@ void main() {
         find.byWidgetPredicate(
           (w) =>
               w is Text &&
-              (w.data ?? '').startsWith('2026-10-24 at 11:00') &&
+              (w.data ?? '').startsWith('2027-10-24 at 11:00') &&
               (w.data ?? '').contains('AM'),
         ),
         findsOneWidget,

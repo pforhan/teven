@@ -531,9 +531,9 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   - **UI (Q11, Q12, Q13):** Event form and details should expose Open Visibility and Open Invitation controls (details may jump to edit/dialog per 10.60). Show open/closed visibility/invitation status clearly. For open-invitation events, consider labeling `needs_action` roster section as "No response" / making it clear users may not have been specifically invited; keep implementation simple and avoid adding source tracking in 10.56. Managers with event-manage permission can edit settings; view-only users cannot.
   - **Interactions (Q14):** 10.57 adds past-event RSVP/response-change guard on the same path. 10.58 uses RSVP/status semantics after 10.56. 10.60 provides detail-screen edit/jump for roster/visibility/open invitation.
 
-- [ ] **10.57** Should not be able to RSVP (or change response) to an event in the past.
+- [x] **10.57** Should not be able to RSVP (or change response) to an event in the past.
 
-  **Decision/notes:** Enforce server-side in the RSVP path (and mirror in Flutter UI by disabling/hiding RSVP changes with clear feedback). Depends on 10.56 RSVP rules/path; apply after 10.56 so visibility/join checks and past-event checks compose cleanly.
+  **Implemented.** Server enforces in `EventService.rsvpToEvent`: RSVP changes are rejected with a 400/`BadRequestException` when the event started more than 24 hours ago, allowing same-day/24h usability changes after start while blocking older past events. Flutter mirrors this by disabling RSVP controls with clear feedback ("This event is too far in the past to RSVP.") in event details, event list, day panel, and pending RSVP widget. Edit event form and event staffing dialog show past-event warnings. Added backend service tests for past/within-24h RSVP attempts and a Flutter event-details test for disabled past-event RSVP.
 
 - [ ] **10.58** RSVP status should determine event color and icon on calendar view.  It should be clear what events the user signed up for.  Declines, things the user is not invited to, and past events should be muted colors.  Events that don't meet or exceed "number of staff" that the user can RSVP to should be higlighted with an icon (! maybe?) and special color.
 

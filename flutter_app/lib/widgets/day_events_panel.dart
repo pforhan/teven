@@ -315,6 +315,7 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
     final currentUserId = userContext?.user.userId;
     final myOrgId = userContext?.user.organization.organizationId;
     bool canJoinEvent(EventResponse event) {
+      if (event.isRsvpClosed) return false;
       if (!widget.showRsvpActions || !canAssignSelf || currentUserId == null) {
         return false;
       }
@@ -384,6 +385,9 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
                       canJoinEvent(event) &&
                       !_rsvpPending.contains(event.eventId),
                   rsvpDisabledMessage: () {
+                    if (event.isRsvpClosed) {
+                      return 'This event is too far in the past to RSVP.';
+                    }
                     if (canJoinEvent(event)) return null;
                     if (!widget.showRsvpActions) return null;
                     if (!canAssignSelf) return 'No permission to RSVP';
