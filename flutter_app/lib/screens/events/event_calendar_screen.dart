@@ -872,8 +872,18 @@ class _EventPill extends StatelessWidget {
               rsvp.availability == RsvpAvailability.needsAction,
         );
 
-    // The title, followed by the event's time in the reader's zone.
-    final label = '${event.title} ${event.timeIn(readerZone)}';
+    final time = event.timeIn(readerZone);
+    final label = '${event.title} $time';
+    const textStyle = TextStyle(
+      color: Colors.white,
+      fontSize: _eventPillFontSize,
+      // **A fixed line height, so the bar is the height the row's budget says
+      // it is.** The row is a fixed height and anything that does not fit is
+      // clipped, so a bar whose height depends on the font is a bar that fits
+      // in one browser and not in another — see [_eventPillLineHeight].
+      height: _eventPillLineHeight,
+      fontWeight: FontWeight.w600,
+    );
 
     return Tooltip(
       message: label,
@@ -896,24 +906,19 @@ class _EventPill extends StatelessWidget {
               // A 5px radius on the bar.
               borderRadius: BorderRadius.circular(5),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // 0.8 opacity on the whole pill, applied to the text rather than
-              // to the container — a container opacity would also dim the whole
-              // bar and make it read as disabled.
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: _eventPillFontSize,
-                // **A fixed line height, so the bar is the height the row's
-                // budget says it is.** The row is a fixed height and anything
-                // that does not fit is clipped, so a bar whose height depends
-                // on the font is a bar that fits in one browser and not in
-                // another — see [_eventPillLineHeight].
-                height: _eventPillLineHeight,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    event.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textStyle,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(time, maxLines: 1, style: textStyle),
+              ],
             ),
           ),
         ),

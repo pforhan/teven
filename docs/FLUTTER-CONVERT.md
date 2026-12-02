@@ -539,7 +539,7 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   **Notes:** Implement after 10.56/10.57 semantics settle. Define accessible color+icon mapping for accepted/maybe/declined/needs-action/not invited/past/needs-staffing; "not invited" applies where event is visible but user has no RSVP row.
 
-- [ ] **10.59** Calendar view: always show time, ellipsizing event name as needed.  Consider right-aligning time.
+- [x] **10.59** Calendar view: always show time, ellipsizing event name as needed.  Consider right-aligning time.
 - [ ] **10.60** ability to modify (or jump to a dialog to modify) roster, visibility, open invitation from view event screen.
 
   **Notes:** Depends on 10.56 data model/API semantics. Permission-gated to event managers (`MANAGE_EVENTS_ORGANIZATION`/`MANAGE_EVENTS_GLOBAL` in scope). Can be inline dialog or navigation to edit screen; keep behavior consistent with event form.
