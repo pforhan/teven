@@ -418,13 +418,13 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   Verify after: disabling an organization prevents normal access/use without destroying tenant data, disabled orgs are excluded from default selection unless explicitly requested, and an authorized actor can restore it.
 
-- [ ] **10.31** **Review invitation deletion/revocation semantics.** Invitations are largely ephemeral, revocable tokens, but they also carry audit-relevant fields (e.g. `usedByUserId`, expiry/creation). Deleting an invitation today is a hard delete (`InvitationDao.deleteInvitation`).
+- [x] **10.31** **Soft-delete invitation revocation in backend (API unchanged).** Invitations are soft-deleted (revoked) instead of hard-deleted so audit-relevant fields (`usedByUserId`, expiry/creation, note, deleter) are retained, while the existing invitation API/Flutter contract stays the same.
 
-  **Decide:** whether hard-deleting an unused/expired invitation is acceptable, or whether invitations should be explicitly revoked/retained for audit (and, if so, how used vs unused vs expired invitations are represented and filtered). Confirm the interaction with 10.12’s choice to preserve invitation history when a user is deactivated.
+  **Implemented.** Added nullable `deletedAt` and `deletedByUserId` to `Invitations` (DB recreated; no migration) and threaded them through the internal `core.user.Invitation`/DAO model. `DELETE /api/invitations/{id}` keeps the same 204 contract but now revokes (idempotent) and records the deleting user. Revoked invitations are excluded from token lookup/validate/accept and from active unused invitation listing.
 
-  **If a non-destructive revoked/deactivated state is chosen**, follow the user-deactivation pattern where applicable: exclude revoked/inactive invitations from default lists unless explicitly requested via a specific parameter/filter, provide restore/reactivation if meaningful, and treat "permission to delete/revoke" as generally implying "permission to restore/reactivate" (no exceptions unless explicitly decided later), under existing scoping rules.
+  **Append-only revocation:** revoked rows are never mutated or reused; generating a new invitation always creates a new row, even if the same caller revoked an earlier invitation for the same organization and role. This keeps audit records immutable and avoids reuse edge cases. No deleted/revoked fields, status filter, or restore endpoint were added to the public API; any future audit/activity-log UI is deferred.
 
-  Verify after: revoking/removing an invitation prevents its use, and the chosen approach preserves any audit trail the product requires.
+  **Verified:** `./teven verify-backend` and `./teven verify`.
 
 - [x] **10.32** **Make role definitions code/seed-managed; keep role assignment in the API.** Role *definitions* (names, permission sets, which roles exist) are authorization policy: they are referenced by user-role assignments and invitations, include seeded/system roles (`SuperAdmin`/`Organizer`/`Staff`, name-coupled to `CAN_ASSIGN_*` behavior), and runtime mutation can escalate privileges or drift from the seeded source of truth. Role *assignment* (who has which role) is operational data and should remain API-driven.
 
@@ -559,6 +559,15 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   - **Entry point:** Add a view switch or navigation affordance from the calendar screen; keep `/events` and month view behavior intact. Be explicit about route shape (`/events/week?date=...` or view-state on `/events`) before implementing.
   - **Follow-ups / out of scope:** Work-week and multi-day variants, drag-to-create/resize, and overlap-drag are not in this task; treat them as separate follow-ups if needed.
   - **Tests:** Add widget tests for week window query, event placement by reader-zone wall clock, overlap layout, tap-event navigation, tap-slot create, and mobile fallback. Reuse existing calendar test harness patterns where practical.
+
+- [ ] **10.63** **Event activity log.** Add an activity/audit log for events so authorized users can review meaningful changes over time (for example, event creation/updates, RSVP/roster changes, staffing/invitation setting changes, and relevant soft-delete/revocation audit records where appropriate).
+
+  **Notes:**
+  - **Scope/design first:** Define which actions are logged, who can view them (org/global/event-manager scope), retention, and whether logs are event-scoped, organization-scoped, or both. Keep it an audit/history surface, not a notification/feed system.
+  - **Data model/API:** Decide storage shape (append-only activity records with actor, timestamp, event/org id, action type, and structured details), query/pagination, and API contract. Reuse existing audit-relevant backend facts where possible (e.g. invitation soft-revoke metadata from 10.31) rather than exposing internal soft-delete fields ad hoc in unrelated APIs.
+  - **UI:** Decide where it appears (event details section/tab, dedicated screen, or both) and how to present entries clearly without cluttering primary event workflows. Include empty/loading/error states and permission-aware visibility.
+  - **Interactions:** Coordinate with 10.31 (invitation revocation audit), 10.56 (visibility/invitation semantics), 10.57 (past RSVP restrictions), and 10.61 (RSVP provenance) so logged actions match actual behavior.
+  - **Tests:** Add backend coverage for recorded actions/permissions and Flutter coverage for the log rendering/filtering/permission states once the contract is decided.
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)

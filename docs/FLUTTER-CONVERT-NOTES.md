@@ -4398,3 +4398,17 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - **Role definitions runtime surfaces:** Already absent - `/api/roles` exposes only read-only `GET /api/roles` and `GET /api/roles/{roleId}`. `RoleDao.createRole`/`CreateRoleRequest` remain seed-internal for `InitialSetup`; seeded/system roles (`SuperAdmin`, `Organizer`, `Staff`) remain code-managed.
 - **Role assignment:** Existing operational flows already cover assignment/removal through user create/update (`CreateUserRequest.roles` / `UpdateUserRequest.roles`, `UserServiceImpl` diff + `CAN_ASSIGN_*` checks). Dedicated `POST/DELETE /api/users/{userId}/roles/{roleId}` endpoints were not restored because current Flutter/API flows do not require them.
 - **Docs:** Task marked complete in `docs/FLUTTER-CONVERT.md` with a no-change note; no API/code changes.
+
+---
+
+### 2026-12-03 — 10.31: soft-delete invitation revocation in backend (API unchanged)
+
+**Implemented task 10.31, then narrowed to keep the public API/UI unchanged.** Invitation deletion is now a backend soft revoke instead of a hard delete, preserving audit fields without exposing deleted state to clients.
+
+**Backend.** Added nullable `deleted_at` and `deleted_by_user_id` to `Invitations` (dev DB recreate; `SchemaUtils.create` is create-if-missing). Threaded `deletedAt`/`deletedByUserId` through internal `core.user.Invitation` and DAO mapping. `InvitationDao.revokeInvitation` records the deleting user and timestamp via `Clock`; token lookup/mark-used and active unused listing exclude revoked rows. `InvitationService.deleteInvitation` soft-revokes and is idempotent for already-revoked invitations. Revoked rows are append-only and never mutated/reused; `generateInvitation` always creates a new invitation row.
+
+**API/Flutter contract.** No public API changes: `DELETE /api/invitations/{id}` still returns 204, `GET /api/invitations` keeps its existing shape/params, and `InvitationResponse` has no deleted/status fields. No restore endpoint or invitation status UI was added; audit/activity-log presentation is deferred.
+
+**Tests.** `InvitationServiceTest` covers soft revoke.
+
+**Verified:** `./teven verify-backend` and `./teven verify`.

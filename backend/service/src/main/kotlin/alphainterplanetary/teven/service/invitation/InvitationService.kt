@@ -14,6 +14,7 @@ import alphainterplanetary.teven.core.user.DeleteInvitationStatus.NOT_FOUND
 import alphainterplanetary.teven.core.user.DeleteInvitationStatus.SUCCESS
 import alphainterplanetary.teven.core.user.Invitation
 import alphainterplanetary.teven.data.invitation.InvitationDao
+import alphainterplanetary.teven.data.invitation.InvitationStatusFilter
 import alphainterplanetary.teven.service.organization.OrganizationService
 import java.time.Clock
 import java.time.Duration
@@ -120,25 +121,32 @@ class InvitationService(
     val organizationId =
       if (authContext.hasPermission(MANAGE_INVITATIONS_GLOBAL)) null else authContext.organizationId
     return invitationDao
-      .getUnusedInvitations(organizationId = organizationId, sortBy = sortBy, sortOrder = sortOrder)
+      .getUnusedInvitations(
+        organizationId = organizationId,
+        sortBy = sortBy,
+        sortOrder = sortOrder,
+        status = InvitationStatusFilter.ACTIVE,
+      )
       .map { it.toInvitationResponse() }
   }
 
   /**
    * If the logged in user has global permission, or the invitation is for the user's
-   * organization, attempt the delete.  Otherwise return FORBIDDEN.
+   * organization, attempt the soft revoke.  Otherwise return FORBIDDEN.
    */
   suspend fun deleteInvitation(
     invitationId: Int,
     authContext: AuthContext,
-  ): DeleteInvitationStatus = if (authContext.hasPermission(MANAGE_INVITATIONS_GLOBAL) ||
-    invitationDao.hasOrganizationId(invitationId, authContext.organizationId)
-  ) {
-    if (invitationDao.deleteInvitation(invitationId)) {
-      SUCCESS
-    } else {
-      NOT_FOUND
+  ): DeleteInvitationStatus {
+    if (!authContext.hasPermission(MANAGE_INVITATIONS_GLOBAL) &&
+      !invitationDao.hasOrganizationId(invitationId, authContext.organizationId)
+    ) {
+      return FORBIDDEN
     }
+    if (invitationDao.revokeInvitation(invitationId, authContext.userId)) return SUCCESS
+    val invitation = invitationDao.getInvitationById(invitationId) ?: return NOT_FOUND
+    return if (invitation.deletedAt != null) SUCCESS else NOT_FOUND
   }
-  else FORBIDDEN
+
+
 }

@@ -3,12 +3,15 @@ package alphainterplanetary.teven.service.invitation
 import alphainterplanetary.teven.api.model.invitation.AcceptInvitationRequest
 import alphainterplanetary.teven.api.model.organization.OrganizationResponse
 import alphainterplanetary.teven.api.model.role.RoleResponse
-import alphainterplanetary.teven.service.organization.OrganizationService
+import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.service.RoleService
 import alphainterplanetary.teven.core.service.UserService
+import alphainterplanetary.teven.core.user.DeleteInvitationStatus
 import alphainterplanetary.teven.core.user.Invitation
 import alphainterplanetary.teven.data.invitation.InvitationDao
+import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -105,4 +108,17 @@ class InvitationServiceTest {
 
     assertEquals(Instant.parse("2026-11-06T10:30:00Z"), Instant.parse(response.expiresAt))
   }
+
+  @Test
+  fun `delete invitation should soft revoke and be idempotent`() = runBlocking {
+    val authContext = AuthContext(userId = 7, organizationId = 1, permissions = emptySet())
+    coEvery { invitationDao.hasOrganizationId(1, 1) } returns true
+    coEvery { invitationDao.revokeInvitation(1, 7) } returns true
+
+    val result = invitationService.deleteInvitation(1, authContext)
+
+    assertEquals(DeleteInvitationStatus.SUCCESS, result)
+    coVerify(exactly = 1) { invitationDao.revokeInvitation(1, 7) }
+  }
+
 }

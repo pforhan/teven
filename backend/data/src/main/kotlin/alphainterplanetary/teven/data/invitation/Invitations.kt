@@ -15,4 +15,6 @@ object Invitations : IntIdTable() {
   val usedByUserId = reference("used_by_user_id", Users.id).nullable()
   val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
   val note = varchar("note", 255).nullable()
+  val deletedAt = timestampWithTimeZone("deleted_at").nullable()
+  val deletedByUserId = reference("deleted_by_user_id", Users.id).nullable()
 }
