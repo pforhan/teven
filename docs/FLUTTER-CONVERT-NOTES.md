@@ -4388,3 +4388,13 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 
 **Files changed (primary):** `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/test/event_details_screen_test.dart`, `docs/FLUTTER-CONVERT.md`.
 
+
+---
+
+### 2026-12-02 — 10.32: role definitions seed-managed, role assignment API preserved
+
+**No code changes made.** Reviewed task 10.32 against the current state.
+
+- **Role definitions runtime surfaces:** Already absent - `/api/roles` exposes only read-only `GET /api/roles` and `GET /api/roles/{roleId}`. `RoleDao.createRole`/`CreateRoleRequest` remain seed-internal for `InitialSetup`; seeded/system roles (`SuperAdmin`, `Organizer`, `Staff`) remain code-managed.
+- **Role assignment:** Existing operational flows already cover assignment/removal through user create/update (`CreateUserRequest.roles` / `UpdateUserRequest.roles`, `UserServiceImpl` diff + `CAN_ASSIGN_*` checks). Dedicated `POST/DELETE /api/users/{userId}/roles/{roleId}` endpoints were not restored because current Flutter/API flows do not require them.
+- **Docs:** Task marked complete in `docs/FLUTTER-CONVERT.md` with a no-change note; no API/code changes.
