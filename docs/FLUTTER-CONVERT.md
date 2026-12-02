@@ -540,11 +540,23 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   **Notes:** Implement after 10.56/10.57 semantics settle. Define accessible color+icon mapping for accepted/maybe/declined/needs-action/not invited/past/needs-staffing; "not invited" applies where event is visible but user has no RSVP row.
 
 - [x] **10.59** Calendar view: always show time, ellipsizing event name as needed.  Consider right-aligning time.
-- [ ] **10.60** ability to modify (or jump to a dialog to modify) roster, visibility, open invitation from view event screen.
+- [x] **10.60** ability to modify (or jump to a dialog to modify) roster, visibility, open invitation from view event screen.
+
+  **Implemented.** Event details now shows a compact "Edit" link beside both the "Visibility & Invitations" and "Staff Roster" section headings for users who can manage the event. Both links open the existing event staffing dialog, which edits visibility, invitation, staff needed, and invited staff in one place.
 
   **Notes:** Depends on 10.56 data model/API semantics. Permission-gated to event managers (`MANAGE_EVENTS_ORGANIZATION`/`MANAGE_EVENTS_GLOBAL` in scope). Can be inline dialog or navigation to edit screen; keep behavior consistent with event form.
 
 - [ ] **10.61** **Distinguish organizer-invited vs self-joined event RSVP rows (follow-up to 10.56 Q5/Q6).** 10.56 intentionally treats self-join and organizer invite the same: clearing a response sets `needs_action` and keeps the row, so the user remains on the roster. Future enhancement: track RSVP source/provenance (e.g. organizer-invited, self-joined/open-invitation, manager-added) so UI can distinguish them; optionally allow "Leave event"/remove self-joined row while preserving organizer-invited `needs_action` semantics. Decide data model/API shape, audit implications, and UI labels/behavior before implementation.
+- [ ] **10.62** **Week view.** Add a week calendar view (week-only, hourly grid), restoring the week-view capability dropped in task 7.1. `table_calendar` does not support it, so this is a hand-built grid. Read-only grid: tap event to open details, tap an empty slot to start create. No drag-to-create, no drag-resize, no event overlap-drag. On narrow/mobile layouts where 7 columns are unusable, fall back to the existing day/list view (`/events/day`) rather than squeezing the grid.
+
+  **Notes:**
+  - **Data/query:** Reuse the existing event-fetch pattern (`calendarEventsProvider` / `ListQuery` shape or a week-specific provider) with a week `startDate`/`endDate` window and the same org/search/timezone filters as the month calendar. Keep reader-zone semantics (`event.wallClockIn/dateIn/timeIn`, "today" in reader zone).
+  - **Layout:** Hourly vertical axis, 7 day columns (Sun–Sat, matching month grid). Position event blocks by start time + `durationMinutes`. Handle overlapping events with a simple column-packing layout (no drag rearrangement). Include a current-time indicator when the week contains "today" in the reader zone.
+  - **Interactions:** Tap event pill/block -> event details. Tap empty slot -> create flow prefilled for that day; decide whether to extend create route/form to accept a time param (current create flow only takes `?date=YYYY-MM-DD`). No drag gestures.
+  - **Mobile/narrow fallback:** Use the existing `EventDayScreen` / list-style day view below a breakpoint or when 7 columns cannot fit readable labels; do not ship an unusable compressed 7-column grid.
+  - **Entry point:** Add a view switch or navigation affordance from the calendar screen; keep `/events` and month view behavior intact. Be explicit about route shape (`/events/week?date=...` or view-state on `/events`) before implementing.
+  - **Follow-ups / out of scope:** Work-week and multi-day variants, drag-to-create/resize, and overlap-drag are not in this task; treat them as separate follow-ups if needed.
+  - **Tests:** Add widget tests for week window query, event placement by reader-zone wall clock, overlap layout, tap-event navigation, tap-slot create, and mobile fallback. Reuse existing calendar test harness patterns where practical.
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)
@@ -564,7 +576,6 @@ Additive: the web app keeps working unchanged. Only do this once web is stable a
 - [ ] **11.4** Re-test every screen for touch: hover-revealed actions (task 4.2) currently assume a pointer, and dialogs become bottom sheets (tasks 3.7, 5.11).
 - [ ] **11.5** Add deep-link handling so `/register?token=...` opens the app when installed, falling back to the web link otherwise (builds on task 5.10).
 - [ ] **11.6** Arrange code signing / store distribution.
-- [ ] **11.7** **Optional:** a custom week view, restoring the calendar capability dropped in task 7.1. `table_calendar` does not support it, so this means a hand-built grid. Attempt only if users ask for it.
 - [ ] **11.8** Consider allowing horizontal swipe on event calendar on mobile; AvailableGestures.horizontalSwipe in event_calendar_screen.  Will take some testing in landscape and portrait.
 
 

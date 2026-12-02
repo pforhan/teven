@@ -341,6 +341,23 @@ void main() {
       expect(find.byTooltip('RSVP No'), findsOneWidget);
       expect(find.byTooltip('Clear RSVP'), findsOneWidget);
     });
+
+    testWidgets('a manager gets staffing edit links on both sections', (
+      tester,
+    ) async {
+      await openDetails(tester, detailsAdapter());
+
+      expect(find.widgetWithText(TextButton, 'Edit'), findsNWidgets(2));
+    });
+
+    testWidgets('a viewer gets no staffing edit links', (tester) async {
+      await openDetails(
+        tester,
+        detailsAdapter(permissions: const [viewEvents, assignToEventsSelf]),
+      );
+
+      expect(find.widgetWithText(TextButton, 'Edit'), findsNothing);
+    });
   });
 
   group('deleting', () {

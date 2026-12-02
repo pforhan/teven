@@ -282,7 +282,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       );
   }
 
-  Future<void> _editVisibilitySettings(EventResponse event) async {
+  Future<void> _editStaffing(EventResponse event) async {
     try {
       final usersResp = await ref
           .read(userServiceProvider)
@@ -467,8 +467,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                           backToDay: widget.backToDay,
                           onRsvp: (availability) =>
                               unawaited(_rsvp(availability)),
-                          onEditSettings: () =>
-                              unawaited(_editVisibilitySettings(event)),
+                          onEditSettings: () => unawaited(_editStaffing(event)),
                         );
 
                         // **`col-lg-8` / `col-lg-4`, one column below.**
@@ -1030,7 +1029,11 @@ class _Sidebar extends ConsumerWidget {
           onEditSettings: onEditSettings,
         ),
         const SizedBox(height: 16),
-        _RosterCard(event: event, canManage: canManage),
+        _RosterCard(
+          event: event,
+          canManage: canManage,
+          onEditSettings: onEditSettings,
+        ),
       ],
     );
   }
@@ -1111,11 +1114,18 @@ class _VisibilityCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Visibility & Invitations',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    'Visibility & Invitations',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (canManage) _SectionEditButton(onPressed: onEditSettings),
+              ],
             ),
             const SizedBox(height: 12),
             _StatusRow(
@@ -1132,13 +1142,6 @@ class _VisibilityCard extends StatelessWidget {
               Text(
                 'Open invitation makes this event visible to staff in your organization.',
                 style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (canManage) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: onEditSettings,
-                child: const Text('Edit settings'),
               ),
             ],
           ],
@@ -1159,7 +1162,8 @@ class _StatusRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+        Text(label, style: theme.textTheme.bodyMedium),
+        const SizedBox(width: 12),
         Text(
           value,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -1171,12 +1175,37 @@ class _StatusRow extends StatelessWidget {
   }
 }
 
+/// A compact edit link used beside section headings.
+class _SectionEditButton extends StatelessWidget {
+  const _SectionEditButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        minimumSize: const Size(48, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: const Text('Edit'),
+    );
+  }
+}
+
 /// The staff roster: who was invited, who is coming, who declined.
 class _RosterCard extends StatelessWidget {
-  const _RosterCard({required this.event, required this.canManage});
+  const _RosterCard({
+    required this.event,
+    required this.canManage,
+    required this.onEditSettings,
+  });
 
   final EventResponse event;
   final bool canManage;
+  final VoidCallback onEditSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -1204,7 +1233,7 @@ class _RosterCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
+                Flexible(
                   child: Text(
                     'Staff Roster',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -1212,6 +1241,8 @@ class _RosterCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (canManage) _SectionEditButton(onPressed: onEditSettings),
+                const Spacer(),
                 // **`badge bg-primary rounded-pill`** — the number of people
                 // who have confirmed.
                 Container(
@@ -1233,7 +1264,7 @@ class _RosterCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _RosterSection(
               title: event.openInvitation ? 'No response' : 'Invited',
               color: theme.colorScheme.primary,
@@ -1312,7 +1343,7 @@ class _RosterSection extends StatelessWidget {
         const SizedBox(height: 8),
         if (members.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 16),
+            padding: const EdgeInsets.only(left: 22),
             child: Text(
               emptyMessage,
               style: theme.textTheme.bodySmall?.copyWith(

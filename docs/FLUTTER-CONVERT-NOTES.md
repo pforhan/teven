@@ -2540,7 +2540,7 @@ single-gesture design does on a phone, every time.
 **The inert tap is a gap, and it now has a task: 7.11.** The split is only
 half a design until the tap has something to open. 7.11 files a day view —
 and asks whether a package can draw an hourly schedule with overlapping
-events, since `table_calendar` has no day view and task 11.7 already notes
+events, since `table_calendar` has no day view and task 10.62 already notes
 that a week view would have to be hand-built. **When that lands, the tap opens
 the day and the long press stays as the create gesture; the split by device
 does not change.** The one thing that would change is the reason the tap does
@@ -3279,7 +3279,7 @@ The React client reads `event.date` and `event.time` from the response and sends
 
 **Resolution of the gap 7.2 filed.** The touch-tap is no longer inert: a finger tapping a day now opens `/events/day?date=YYYY-MM-DD`, and the long-press remains the create gesture. The split by device from 7.2 did not change.
 
-**What 7.11 actually had to settle** — the task asked for an hourly schedule with overlapping events. There is no such widget in the dependency set (no schedule package; `table_calendar` is month-only, and task 11.7 already records that a week view would have to be hand-built), and building one would have been work beside the point of what the phase actually needed: a day someone can *select*. So the view reuses `OtherEventsPanel` — its fetch, the stale-response guard, the sort, the loading/empty/error states and the row rendering — and adds a create `FloatingActionButton` that reuses `CreateEventButton.createForDay`, which turns the day into the same `?date=` URL the calendar gestures already build. The view is a selection step, not an hourly grid; that is what was needed and the reason 7.11 is in scope at all.
+**What 7.11 actually had to settle** — the task asked for an hourly schedule with overlapping events. There is no such widget in the dependency set (no schedule package; `table_calendar` is month-only, and task 10.62 already records that a week view would have to be hand-built), and building one would have been work beside the point of what the phase actually needed: a day someone can *select*. So the view reuses `OtherEventsPanel` — its fetch, the stale-response guard, the sort, the loading/empty/error states and the row rendering — and adds a create `FloatingActionButton` that reuses `CreateEventButton.createForDay`, which turns the day into the same `?date=` URL the calendar gestures already build. The view is a selection step, not an hourly grid; that is what was needed and the reason 7.11 is in scope at all.
 
 **subtleties caught while landing it.** `context.go` returns `void` in this go_router version (the original `unawaited` tried to use its result). The hour-without-zone question was moot — the day is a wire date, no zone. And `selectedOrganization` had to be seeded in the new day-view tests the same way its JSON shape is (a stored `OrganizationResponse`, not an id), which is the kind of shape nobody reuses by accident.
 
@@ -4373,3 +4373,18 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Verified:** `./teven verify-backend`, `./teven verify`.
 
 **Files changed (primary):** `../backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/Events.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/event/EventDao.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/EventResponse.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/CreateEventRequest.kt`, `backend/api/src/main/kotlin/alphainterplanetary/teven/api/model/event/UpdateEventRequest.kt`, `backend/service/src/main/kotlin/alphainterplanetary/teven/service/event/EventService.kt`, `backend/app/src/main/kotlin/alphainterplanetary/teven/app/event/EventRoutes.kt`, `backend/core/src/main/kotlin/alphainterplanetary/teven/core/security/Permission.kt`, `backend/data/src/main/kotlin/alphainterplanetary/teven/data/TestDataProvider.kt`, `flutter_app/lib/models/event.dart`, `flutter_app/lib/screens/events/event_form_screen.dart`, `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/models/permissions.dart`, `FLUTTER-CONVERT.md`.
+
+---
+
+### 2026-12-02 — 10.60: event details staffing edit affordance
+
+**Implemented task 10.60.** Added edit affordances for event staffing from the event details screen.
+
+**Flutter.** `EventDetailsScreen` now shows a compact "Edit" link beside both "Visibility & Invitations" and "Staff Roster" section headings for managers. Both links open the existing `EventStaffingDialog`, reusing the same handler that updates visibility, open invitation, staff needed, and specific staff invites. The old bottom "Edit settings" button was replaced by the shared heading-level edit link.
+
+**Tests.** `event_details_screen_test.dart` covers manager visibility of both staffing edit links and their absence for non-managers.
+
+**Verified:** `./teven verify` (targeted: `flutter test test/event_details_screen_test.dart`).
+
+**Files changed (primary):** `flutter_app/lib/screens/events/event_details_screen.dart`, `flutter_app/test/event_details_screen_test.dart`, `docs/FLUTTER-CONVERT.md`.
+
