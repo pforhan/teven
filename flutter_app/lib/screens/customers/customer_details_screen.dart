@@ -266,7 +266,7 @@ class _CustomerDetailsScreenState extends ConsumerState<CustomerDetailsScreen> {
                               customerId: widget.customerId,
                             ),
                           ),
-                          child: const Text('View all events'),
+                          child: const Text('Event list'),
                         ),
                       ],
                     ),

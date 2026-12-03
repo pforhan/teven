@@ -29,15 +29,15 @@ import '../../widgets/rsvp_buttons.dart';
 
 /// The event list.
 ///
-/// Search, a start-date floor with a "Today" button, six columns, inline RSVP,
-/// edit and delete.
+/// Search, start/end date range with "Today" and Earlier/Later controls, six
+/// columns, inline RSVP, edit and delete.
 ///
 /// **The RSVP column is the reason this screen is more than another
 /// [ResponsiveListView].** The original rendered three buttons per row that
 /// posted an availability and refetched — a per-row *mutation*, in a table cell,
 /// on a screen whose other cells are text. `ListColumn.render` takes a
-/// `BuildContext`, which is all that is needed for it; see [_RsvpButton] for why
-/// the buttons are one size in both layouts rather than one size per layout.
+/// `BuildContext`, which is all that is needed for it; see [_RsvpCell] for the
+/// same-size controls.
 ///
 /// **What this screen drops from the original, and why.** The original page had
 /// its own Previous/Next pair and a "Showing X - Y of Z" line. It is built on
@@ -48,9 +48,20 @@ import '../../widgets/rsvp_buttons.dart';
 class EventListScreen extends ConsumerStatefulWidget {
   const EventListScreen({
     super.key,
+    this.initialStartDate,
+    this.initialEndDate,
+    this.initialSearch,
+    this.initialSortBy,
+    this.initialSortOrder,
     this.initialCustomerId,
     this.initialInventoryId,
   });
+
+  final String? initialStartDate;
+  final String? initialEndDate;
+  final String? initialSearch;
+  final String? initialSortBy;
+  final String? initialSortOrder;
 
   /// Optional deep-link/filter: restrict the list to events for this customer.
   final int? initialCustomerId;
@@ -63,45 +74,210 @@ class EventListScreen extends ConsumerStatefulWidget {
 }
 
 class _EventListScreenState extends ConsumerState<EventListScreen> {
-  /// Defaults to today in the reader's zone once that zone resolves.
-  late String _startDate = formatLocalDate(DateTime.now());
-  bool _startDateSyncedToReaderZone = false;
+  static const String _defaultSortBy = 'startsAt';
+  static const SortOrder _defaultSortOrder = SortOrder.asc;
 
-  /// Holds [_startDate] as text, because `DateField` is a controller-backed
-  /// field and the value also has to reach `_buildQuery`.
+  late String _startDate = widget.initialStartDate ?? _todayLocal();
+  late String _endDate = widget.initialEndDate ?? _twoWeeksFrom(_todayLocal());
+  bool _datesSyncedToReaderZone = false;
+  bool _didNormalizeUrl = false;
+
   late final TextEditingController _startDateController = TextEditingController(
     text: _startDate,
   );
+  late final TextEditingController _endDateController = TextEditingController(
+    text: _endDate,
+  );
+
+  late String _searchTerm = widget.initialSearch ?? '';
+  late String _sortBy = _normalizeSortBy(widget.initialSortBy);
+  late SortOrder _sortOrder = _normalizeSortOrder(widget.initialSortOrder);
+  late int? _customerId = widget.initialCustomerId;
+  late int? _inventoryId = widget.initialInventoryId;
+
+  String? _customerName;
+  String? _inventoryName;
+  bool _loadingCustomerName = false;
+  bool _loadingInventoryName = false;
+  int? _customerNameRequestId;
+  int? _inventoryNameRequestId;
+
+  /// The query built during the last build, kept so "load more" and "reload
+  /// after a delete" reach the same provider the screen is watching.
+  ListQuery? _query;
+
+  /// A failed delete or RSVP — a mutation the list itself does not re-render.
+  ApiException? _actionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleFilterNameLoads();
+  }
 
   @override
   void dispose() {
     _startDateController.dispose();
+    _endDateController.dispose();
     super.dispose();
   }
 
-  String _searchTerm = '';
+  static String _todayLocal() => formatLocalDate(DateTime.now());
 
-  /// `sortBy` defaults to `startsAt` (the Date column) — the server supports
-  /// sorting by start time and title.
-  String _sortBy = 'startsAt';
-  SortOrder _sortOrder = SortOrder.asc;
+  static String _twoWeeksFrom(String start) {
+    final parsed = DateTime.tryParse(start);
+    if (parsed == null) return start;
+    final end = DateTime(parsed.year, parsed.month, parsed.day + 14);
+    return formatLocalDate(end);
+  }
 
-  /// The query built during the last build, kept so "load more" and "reload
-  /// after a delete" reach the same provider the screen is watching. Same
-  /// reasoning as the other four list screens — rebuilding it in a handler means
-  /// a second copy of the scoping rules.
-  ListQuery? _query;
+  static String _normalizeSortBy(String? value) =>
+      value == 'title' || value == 'startsAt' ? value! : _defaultSortBy;
 
-  /// A failed delete or RSVP — a mutation the list itself does not re-render.
-  ///
-  /// The fetch's own error lives in the provider; the React page held one
-  /// `error` for both and rendered it through `TableView`.
-  ApiException? _actionError;
+  static SortOrder _normalizeSortOrder(String? value) => switch (value) {
+    'desc' => SortOrder.desc,
+    'asc' => SortOrder.asc,
+    _ => _defaultSortOrder,
+  };
+
+  String _readerZoneToday() {
+    final tz = ref.read(timeZoneControllerProvider).value;
+    if (tz == null) return formatLocalDate(DateTime.now());
+    return formatLocalDate(TZDateTime.now(zoneLocation(tz.effectiveZone)));
+  }
+
+  String _canonicalLocation() => AppRoutes.eventListPath(
+    startDate: _startDate,
+    endDate: _endDate,
+    search: _searchTerm.isEmpty ? null : _searchTerm,
+    sortBy: _sortBy,
+    sortOrder: _sortOrder.wireName,
+    customerId: _customerId,
+    inventoryId: _inventoryId,
+  );
+
+  void _replaceCanonicalUrl() {
+    if (!mounted) return;
+    final canonical = _canonicalLocation();
+    final current = GoRouterState.of(context).uri.toString();
+    if (current == canonical) return;
+    context.replace(canonical);
+  }
+
+  void _scheduleFilterNameLoads() {
+    if (_customerId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadCustomerName(_customerId!));
+      });
+    }
+    if (_inventoryId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadInventoryName(_inventoryId!));
+      });
+    }
+  }
+
+  Future<void> _loadCustomerName(int customerId) async {
+    final requestId =
+        (customerId * 100000) + DateTime.now().microsecondsSinceEpoch;
+    _customerNameRequestId = requestId;
+    setState(() => _loadingCustomerName = true);
+    try {
+      final customer = await ref
+          .read(customerServiceProvider)
+          .getCustomer(customerId);
+      if (!mounted ||
+          _customerId != customerId ||
+          _customerNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _customerName = customer.name;
+        _loadingCustomerName = false;
+      });
+    } on ApiException {
+      if (!mounted ||
+          _customerId != customerId ||
+          _customerNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _customerId = null;
+        _customerName = null;
+        _loadingCustomerName = false;
+      });
+      _replaceCanonicalUrl();
+    } catch (_) {
+      if (!mounted ||
+          _customerId != customerId ||
+          _customerNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _customerId = null;
+        _customerName = null;
+        _loadingCustomerName = false;
+      });
+      _replaceCanonicalUrl();
+    }
+  }
+
+  Future<void> _loadInventoryName(int inventoryId) async {
+    final requestId =
+        (inventoryId * 100000) + DateTime.now().microsecondsSinceEpoch;
+    _inventoryNameRequestId = requestId;
+    setState(() => _loadingInventoryName = true);
+    try {
+      final item = await ref
+          .read(inventoryServiceProvider)
+          .getInventoryItem(inventoryId);
+      if (!mounted ||
+          _inventoryId != inventoryId ||
+          _inventoryNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _inventoryName = item.name;
+        _loadingInventoryName = false;
+      });
+    } on ApiException {
+      if (!mounted ||
+          _inventoryId != inventoryId ||
+          _inventoryNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _inventoryId = null;
+        _inventoryName = null;
+        _loadingInventoryName = false;
+      });
+      _replaceCanonicalUrl();
+    } catch (_) {
+      if (!mounted ||
+          _inventoryId != inventoryId ||
+          _inventoryNameRequestId != requestId) {
+        return;
+      }
+      setState(() {
+        _inventoryId = null;
+        _inventoryName = null;
+        _loadingInventoryName = false;
+      });
+      _replaceCanonicalUrl();
+    }
+  }
+
+  void _setStateAndReplace(VoidCallback update) {
+    setState(update);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _replaceCanonicalUrl();
+    });
+  }
 
   /// Matches the original list: re-tapping the active column reverses it, a
   /// different column starts ascending.
   void _onSort(String key) {
-    setState(() {
+    _setStateAndReplace(() {
       if (_sortBy == key) {
         _sortOrder = _sortOrder == SortOrder.asc
             ? SortOrder.desc
@@ -113,6 +289,34 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     });
   }
 
+  void _setRange(String start, String end) {
+    _setStateAndReplace(() {
+      _startDate = start;
+      _endDate = end;
+      _startDateController.text = start;
+      _endDateController.text = end;
+    });
+  }
+
+  void _shiftEarlier() {
+    final start = DateTime.tryParse(_startDate);
+    if (start == null) return;
+    final newStart = DateTime(start.year, start.month, start.day - 28);
+    _setRange(formatLocalDate(newStart), _startDate);
+  }
+
+  void _shiftLater() {
+    final end = DateTime.tryParse(_endDate);
+    if (end == null) return;
+    final newEnd = DateTime(end.year, end.month, end.day + 28);
+    _setRange(_endDate, formatLocalDate(newEnd));
+  }
+
+  void _resetToday() {
+    final today = _readerZoneToday();
+    _setRange(today, _twoWeeksFrom(today));
+  }
+
   ListQuery _buildQuery(int? organizationId, String readerZone) => ListQuery(
     search: _searchTerm.isEmpty ? null : _searchTerm,
     sortBy: _sortBy,
@@ -121,13 +325,10 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     // Organizations" sees every organization, a superadmin with a selection
     // sees that one, and everyone else sees their own.
     organizationId: organizationId,
-    customerId: widget.initialCustomerId,
-    inventoryId: widget.initialInventoryId,
-    // **A floor, not a range.** The original passed `startDate` and left
-    // `endDate` undefined, so it showed upcoming events only. The date is
-    // interpreted in the reader's zone, so "today" means the same day the reader
-    // is looking at.
+    customerId: _customerId,
+    inventoryId: _inventoryId,
     startDate: _startDate,
+    endDate: _endDate,
     timezone: readerZone,
   );
 
@@ -279,16 +480,30 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     final tz = ref.watch(timeZoneControllerProvider);
     final readerZone = tz.value?.effectiveZone ?? 'UTC';
 
-    if (!_startDateSyncedToReaderZone && tz.hasValue) {
+    if (!_datesSyncedToReaderZone && tz.hasValue) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _startDateSyncedToReaderZone) return;
+        if (!mounted || _datesSyncedToReaderZone) return;
         final now = TZDateTime.now(zoneLocation(tz.value!.effectiveZone));
         final today = formatLocalDate(now);
+        final shouldDefaultRange =
+            widget.initialStartDate == null && widget.initialEndDate == null;
         setState(() {
-          _startDateController.text = today;
-          _startDate = today;
-          _startDateSyncedToReaderZone = true;
+          if (shouldDefaultRange) {
+            _startDate = today;
+            _endDate = _twoWeeksFrom(today);
+            _startDateController.text = _startDate;
+            _endDateController.text = _endDate;
+          }
+          _datesSyncedToReaderZone = true;
+          _didNormalizeUrl = true;
         });
+        _replaceCanonicalUrl();
+      });
+    } else if (!_didNormalizeUrl && tz.hasValue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _didNormalizeUrl) return;
+        _didNormalizeUrl = true;
+        _replaceCanonicalUrl();
       });
     }
 
@@ -316,16 +531,36 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
             ),
             const SizedBox(height: 16),
             _Filters(
-              onSearch: (value) => setState(() => _searchTerm = value),
-              dateController: _startDateController,
-              onStartDateChanged: (value) => setState(() => _startDate = value),
-              // "Today" resets the floor in the reader's zone.
-              onToday: () => setState(() {
-                final now = TZDateTime.now(zoneLocation(readerZone));
-                final today = formatLocalDate(now);
-                _startDateController.text = today;
-                _startDate = today;
-              }),
+              initialSearch: _searchTerm,
+              onSearch: (value) =>
+                  _setStateAndReplace(() => _searchTerm = value),
+              startDateController: _startDateController,
+              endDateController: _endDateController,
+              onStartDateChanged: (value) =>
+                  _setStateAndReplace(() => _startDate = value),
+              onEndDateChanged: (value) =>
+                  _setStateAndReplace(() => _endDate = value),
+              onToday: _resetToday,
+              onEarlier: _shiftEarlier,
+              onLater: _shiftLater,
+              customerId: _customerId,
+              customerName: _customerName,
+              loadingCustomerName: _loadingCustomerName,
+              onClearCustomer: _customerId == null
+                  ? null
+                  : () => _setStateAndReplace(() {
+                      _customerId = null;
+                      _customerName = null;
+                    }),
+              inventoryId: _inventoryId,
+              inventoryName: _inventoryName,
+              loadingInventoryName: _loadingInventoryName,
+              onClearInventory: _inventoryId == null
+                  ? null
+                  : () => _setStateAndReplace(() {
+                      _inventoryId = null;
+                      _inventoryName = null;
+                    }),
             ),
             if (actionError != null) ...[
               const SizedBox(height: 16),
@@ -404,6 +639,8 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                     ]
                   : null,
             ),
+            const SizedBox(height: 16),
+            _RangeQuickLinks(onEarlier: _shiftEarlier, onLater: _shiftLater),
           ],
         ),
       ),
@@ -411,31 +648,45 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
   }
 }
 
-/// The search box and the start-date filter.
-///
-/// `row mb-3` with two `col-md-4` children in the original. Two fields side by
-/// side above 700px and stacked below it, which is a [Wrap] for the same reason
-/// [ListScreenHeader] is one.
-///
-/// `DateField` from rather than a raw text field, so the date is picked
-/// rather than typed and the value is always a valid `yyyy-MM-dd` — which
-/// matters here because it goes straight into the query. **No `lastDate`
-/// override**: the field's own default already reaches into the future,
-/// which is what this screen's start-date filter needs — it floors the query
-/// at a day, and a user picking a start date beyond today is looking for
-/// events further out, not being blocked from looking.
+/// Search, date range, quick links, and active entity filter chips.
 class _Filters extends StatelessWidget {
   const _Filters({
+    required this.initialSearch,
     required this.onSearch,
-    required this.dateController,
+    required this.startDateController,
+    required this.endDateController,
     required this.onStartDateChanged,
+    required this.onEndDateChanged,
     required this.onToday,
+    required this.onEarlier,
+    required this.onLater,
+    required this.customerId,
+    required this.customerName,
+    required this.loadingCustomerName,
+    required this.onClearCustomer,
+    required this.inventoryId,
+    required this.inventoryName,
+    required this.loadingInventoryName,
+    required this.onClearInventory,
   });
 
+  final String initialSearch;
   final ValueChanged<String> onSearch;
-  final TextEditingController dateController;
+  final TextEditingController startDateController;
+  final TextEditingController endDateController;
   final ValueChanged<String> onStartDateChanged;
+  final ValueChanged<String> onEndDateChanged;
   final VoidCallback onToday;
+  final VoidCallback onEarlier;
+  final VoidCallback onLater;
+  final int? customerId;
+  final String? customerName;
+  final bool loadingCustomerName;
+  final VoidCallback? onClearCustomer;
+  final int? inventoryId;
+  final String? inventoryName;
+  final bool loadingInventoryName;
+  final VoidCallback? onClearInventory;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -443,20 +694,6 @@ class _Filters extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // **Row one: the search box and the sibling view.**
-        //
-        // The "Calendar view" button is a **divergence from the original**, and
-        // the original had the same gap: it linked nowhere, and the only way
-        // back to the calendar was the nav rail's "Events" item — which is a
-        // drawer on a phone. The calendar page linked *out* to this list, so the
-        // two screens were siblings in one direction only, and a user who arrived
-        // here had to know to go back rather than being offered it.
-        //
-        // It sits **beside the search box** because that is where the calendar's
-        // own "View All Events" button sat. The two pages now read as mirror
-        // images, and the button is a *view switch* rather than a filter control
-        // — which is why the date fields moved to their own row instead of
-        // sharing this one.
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -465,6 +702,7 @@ class _Filters extends StatelessWidget {
             DebouncedSearchField(
               hintText: 'Search events...',
               onChanged: onSearch,
+              initialValue: initialSearch,
             ),
             OutlinedButton.icon(
               onPressed: () => context.go(AppRoutes.events),
@@ -474,11 +712,6 @@ class _Filters extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        // **Row two: the start-date floor.**
-        //
-        // Its own row because it is a *filter*, and it used to share a row with
-        // the search box in the original. Separating the two kinds of control is
-        // what lets the view switch live where the search box is.
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -487,7 +720,7 @@ class _Filters extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 260),
               child: DateField(
-                controller: dateController,
+                controller: startDateController,
                 label: 'Start Date',
                 onChanged: (picked) {
                   if (picked != null) {
@@ -496,11 +729,88 @@ class _Filters extends StatelessWidget {
                 },
               ),
             ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: DateField(
+                controller: endDateController,
+                label: 'End Date',
+                onChanged: (picked) {
+                  if (picked != null) {
+                    onEndDateChanged(formatLocalDate(picked));
+                  }
+                },
+              ),
+            ),
             OutlinedButton(onPressed: onToday, child: const Text('Today')),
           ],
         ),
+        const SizedBox(height: 8),
+        _RangeQuickLinks(onEarlier: onEarlier, onLater: onLater),
+        if (customerId != null || inventoryId != null) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (customerId != null)
+                _FilterChip(
+                  label: loadingCustomerName
+                      ? 'Customer #$customerId'
+                      : 'Customer: ${customerName ?? '#$customerId'}',
+                  onClear: onClearCustomer,
+                ),
+              if (inventoryId != null)
+                _FilterChip(
+                  label: loadingInventoryName
+                      ? 'Inventory #$inventoryId'
+                      : 'Inventory: ${inventoryName ?? '#$inventoryId'}',
+                  onClear: onClearInventory,
+                ),
+            ],
+          ),
+        ],
       ],
     ),
+  );
+}
+
+class _RangeQuickLinks extends StatelessWidget {
+  const _RangeQuickLinks({required this.onEarlier, required this.onLater});
+
+  final VoidCallback onEarlier;
+  final VoidCallback onLater;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      TextButton.icon(
+        onPressed: onEarlier,
+        icon: const Icon(Icons.chevron_left),
+        label: const Text('Earlier'),
+      ),
+      TextButton.icon(
+        onPressed: onLater,
+        icon: const Icon(Icons.chevron_right),
+        label: const Text('Later'),
+        iconAlignment: IconAlignment.end,
+      ),
+    ],
+  );
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({required this.label, required this.onClear});
+
+  final String label;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => InputChip(
+    label: Text(label),
+    onDeleted: onClear,
+    deleteIcon: const Icon(Icons.close, size: 18),
   );
 }
 

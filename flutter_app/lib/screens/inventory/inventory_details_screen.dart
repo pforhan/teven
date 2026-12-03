@@ -258,7 +258,7 @@ class _InventoryDetailsScreenState
                               inventoryId: widget.inventoryId,
                             ),
                           ),
-                          child: const Text('View all events'),
+                          child: const Text('Event list'),
                         ),
                       ],
                     ),

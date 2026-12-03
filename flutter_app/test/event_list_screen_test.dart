@@ -366,21 +366,18 @@ void main() {
       expect(request.queryParameters['sortOrder'], 'asc');
     });
 
-    testWidgets('floors the list at today, with no upper bound', (
-      tester,
-    ) async {
+    testWidgets('defaults to today through two weeks from now', (tester) async {
       final adapter = eventAdapter();
       await openList(tester, adapter);
 
       final request = getRequests(adapter).last;
-      // the original event list screen passes `startDate` and leaves `endDate`
-      // undefined. A month *window*, as the calendar sends, would be a
-      // different screen.
-      expect(
-        request.queryParameters['startDate'],
-        formatLocalDate(DateTime.now().toUtc()),
+      final now = DateTime.now().toUtc();
+      final today = formatLocalDate(now);
+      final twoWeeks = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 14),
       );
-      expect(request.queryParameters.containsKey('endDate'), isFalse);
+      expect(request.queryParameters['startDate'], today);
+      expect(request.queryParameters['endDate'], twoWeeks);
     });
 
     testWidgets('picking a start date re-queries with it', (tester) async {
@@ -408,15 +405,11 @@ void main() {
       );
     });
 
-    testWidgets('"Today" puts the floor back', (tester) async {
+    testWidgets('"Today" resets the default date range', (tester) async {
       final adapter = eventAdapter();
       await openList(tester, adapter);
 
-      // Move the floor off today first, or "Today" is a no-op — the value it
-      // writes is the one already in state, so the `ListQuery` is unchanged, the
-      // provider is unchanged and **nothing refetches**. That is also what React
-      // does: `useCallback`'s dependency list holds the same string. Worth
-      // knowing before writing a test that asserts a request happened.
+      // Move the range off default first, or "Today" is a no-op.
       await pickStartDate(tester, dayAfterToday());
       final before = getRequests(adapter).length;
 
@@ -426,19 +419,26 @@ void main() {
 
       final requests = getRequests(adapter);
       expect(requests.length, before + 1);
-      expect(
-        requests.last.queryParameters['startDate'],
-        formatLocalDate(DateTime.now().toUtc()),
+      final now = DateTime.now().toUtc();
+      final today = formatLocalDate(now);
+      final twoWeeks = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 14),
       );
-      // The field goes with it, or the control would keep showing a date the
-      // list is no longer filtering by — the failure two copies of one value make
-      // possible, and the reason both are written from the same place.
+      expect(requests.last.queryParameters['startDate'], today);
+      expect(requests.last.queryParameters['endDate'], twoWeeks);
       expect(
         tester
             .widget<TextFormField>(find.byType(TextFormField).first)
             .controller
             ?.text,
-        formatLocalDate(DateTime.now().toUtc()),
+        today,
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).at(1))
+            .controller
+            ?.text,
+        twoWeeks,
       );
     });
 
@@ -848,6 +848,357 @@ void main() {
       expect(find.textContaining('No events for you'), findsOneWidget);
       // And the screen itself is still there, rather than replaced by the banner.
       expect(find.byType(EventListScreen), findsOneWidget);
+    });
+  });
+
+  group('date range and URL state', () {
+    testWidgets('canonicalizes default filters into the URL', (tester) async {
+      final adapter = eventAdapter();
+      final container = await openList(tester, adapter);
+
+      final uri = Uri.parse(currentLocation(container));
+      final now = DateTime.now().toUtc();
+      final today = formatLocalDate(now);
+      final twoWeeks = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 14),
+      );
+      expect(uri.path, AppRoutes.eventList);
+      expect(uri.queryParameters['startDate'], today);
+      expect(uri.queryParameters['endDate'], twoWeeks);
+      expect(uri.queryParameters['sortBy'], 'startsAt');
+      expect(uri.queryParameters['sortOrder'], 'asc');
+      expect(uri.queryParameters.containsKey('search'), isFalse);
+      expect(uri.queryParameters.containsKey('customerId'), isFalse);
+      expect(uri.queryParameters.containsKey('inventoryId'), isFalse);
+    });
+
+    testWidgets('reads all supported filter params on load', (tester) async {
+      final adapter = contextAdapter(
+        permissions: [viewEvents, manageEvents],
+        forOtherRoutes: (options) {
+          if (options.path == '/api/events' && options.method == 'GET') {
+            return page(const [], total: 0);
+          }
+          if (options.path == '/api/customers/5' && options.method == 'GET') {
+            return StubResponse.json(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'customerId': 5,
+                  'name': 'Acme Corp',
+                  'phone': '',
+                  'address': '',
+                  'notes': '',
+                  'organization': {
+                    'organizationId': 1,
+                    'name': 'Acme',
+                    'contactInformation': '',
+                    'timezone': 'UTC',
+                  },
+                },
+              }),
+            );
+          }
+          if (options.path == '/api/inventory/9' && options.method == 'GET') {
+            return StubResponse.json(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'inventoryId': 9,
+                  'name': 'Chairs',
+                  'description': '',
+                  'quantity': 1,
+                  'eventCount': 0,
+                  'organization': {
+                    'organizationId': 1,
+                    'name': 'Acme',
+                    'contactInformation': '',
+                    'timezone': 'UTC',
+                  },
+                },
+              }),
+            );
+          }
+          return null;
+        },
+      );
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-01&endDate=2026-10-15&search=trim'
+        '&sortBy=title&sortOrder=desc&customerId=5&inventoryId=9',
+      );
+
+      final request = getRequests(adapter).last;
+      expect(request.queryParameters['startDate'], '2026-10-01');
+      expect(request.queryParameters['endDate'], '2026-10-15');
+      expect(request.queryParameters['search'], 'trim');
+      expect(request.queryParameters['sortBy'], 'title');
+      expect(request.queryParameters['sortOrder'], 'desc');
+      expect(request.queryParameters['customerId'], 5);
+      expect(request.queryParameters['inventoryId'], 9);
+
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters['startDate'], '2026-10-01');
+      expect(uri.queryParameters['endDate'], '2026-10-15');
+      expect(uri.queryParameters['search'], 'trim');
+      expect(uri.queryParameters['sortBy'], 'title');
+      expect(uri.queryParameters['sortOrder'], 'desc');
+      expect(uri.queryParameters['customerId'], '5');
+      expect(uri.queryParameters['inventoryId'], '9');
+    });
+
+    testWidgets(
+      'Earlier shifts to a 28-day earlier start anchored at old start',
+      (tester) async {
+        final adapter = eventAdapter();
+        final container = await pumpApp(
+          tester,
+          token: 'token',
+          width: desktopWidth,
+          prefs: const {},
+          adapter: adapter,
+        );
+        await goTo(
+          tester,
+          container,
+          '/events/list?startDate=2026-10-15&endDate=2026-10-29&sortBy=startsAt&sortOrder=asc',
+        );
+        final before = getRequests(adapter).length;
+
+        await tester.tap(find.widgetWithText(TextButton, 'Earlier').first);
+        await tester.pumpAndSettle();
+        await settleRequests(tester);
+
+        final requests = getRequests(adapter);
+        expect(requests.length, before + 1);
+        expect(requests.last.queryParameters['startDate'], '2026-09-17');
+        expect(requests.last.queryParameters['endDate'], '2026-10-15');
+        final uri = Uri.parse(currentLocation(container));
+        expect(uri.queryParameters['startDate'], '2026-09-17');
+        expect(uri.queryParameters['endDate'], '2026-10-15');
+      },
+    );
+
+    testWidgets('Later shifts to a 28-day later end anchored at old end', (
+      tester,
+    ) async {
+      final adapter = eventAdapter();
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-15&endDate=2026-10-29&sortBy=startsAt&sortOrder=asc',
+      );
+      final before = getRequests(adapter).length;
+
+      await tester.tap(find.widgetWithText(TextButton, 'Later').first);
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+
+      final requests = getRequests(adapter);
+      expect(requests.length, before + 1);
+      expect(requests.last.queryParameters['startDate'], '2026-10-29');
+      expect(requests.last.queryParameters['endDate'], '2026-11-26');
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters['startDate'], '2026-10-29');
+      expect(uri.queryParameters['endDate'], '2026-11-26');
+    });
+
+    testWidgets('end date can be picked and updates query', (tester) async {
+      final adapter = eventAdapter();
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-01&endDate=2026-10-15&sortBy=startsAt&sortOrder=asc',
+      );
+      final before = getRequests(adapter).length;
+
+      await tester.tap(find.byType(TextFormField).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'OK'));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+
+      final requests = getRequests(adapter);
+      expect(requests.length, before + 1);
+      expect(requests.last.queryParameters['endDate'], '2026-10-20');
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters['endDate'], '2026-10-20');
+    });
+  });
+
+  group('filter chips', () {
+    testWidgets('shows customer name and X clears filter/URL', (tester) async {
+      final adapter = contextAdapter(
+        permissions: [viewEvents, manageEvents],
+        forOtherRoutes: (options) {
+          if (options.path == '/api/events' && options.method == 'GET') {
+            return page(const [], total: 0);
+          }
+          if (options.path == '/api/customers/5' && options.method == 'GET') {
+            return StubResponse.json(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'customerId': 5,
+                  'name': 'Acme Corp',
+                  'phone': '',
+                  'address': '',
+                  'notes': '',
+                  'organization': {
+                    'organizationId': 1,
+                    'name': 'Acme',
+                    'contactInformation': '',
+                    'timezone': 'UTC',
+                  },
+                },
+              }),
+            );
+          }
+          return null;
+        },
+      );
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-01&endDate=2026-10-15&sortBy=startsAt&sortOrder=asc&customerId=5',
+      );
+
+      expect(find.textContaining('Acme Corp'), findsWidgets);
+      final chip = find.byType(InputChip);
+      expect(chip, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: chip, matching: find.byIcon(Icons.close)),
+      );
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters.containsKey('customerId'), isFalse);
+      expect(find.byType(InputChip), findsNothing);
+    });
+
+    testWidgets('shows inventory name and X clears filter/URL', (tester) async {
+      final adapter = contextAdapter(
+        permissions: [viewEvents, manageEvents],
+        forOtherRoutes: (options) {
+          if (options.path == '/api/events' && options.method == 'GET') {
+            return page(const [], total: 0);
+          }
+          if (options.path == '/api/inventory/9' && options.method == 'GET') {
+            return StubResponse.json(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'inventoryId': 9,
+                  'name': 'Chairs',
+                  'description': '',
+                  'quantity': 1,
+                  'eventCount': 0,
+                  'organization': {
+                    'organizationId': 1,
+                    'name': 'Acme',
+                    'contactInformation': '',
+                    'timezone': 'UTC',
+                  },
+                },
+              }),
+            );
+          }
+          return null;
+        },
+      );
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-01&endDate=2026-10-15&sortBy=startsAt&sortOrder=asc&inventoryId=9',
+      );
+
+      expect(find.textContaining('Chairs'), findsWidgets);
+      final chip = find.byType(InputChip);
+      expect(chip, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: chip, matching: find.byIcon(Icons.close)),
+      );
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters.containsKey('inventoryId'), isFalse);
+    });
+
+    testWidgets('bad customer filter is removed from page and URL', (
+      tester,
+    ) async {
+      final adapter = contextAdapter(
+        permissions: [viewEvents, manageEvents],
+        forOtherRoutes: (options) {
+          if (options.path == '/api/events' && options.method == 'GET') {
+            return page(const [], total: 0);
+          }
+          if (options.path == '/api/customers/999' && options.method == 'GET') {
+            return const StubResponse.json(
+              '{"success":false,"data":{},"error":{"message":"Customer not found"}}',
+              status: 404,
+            );
+          }
+          return null;
+        },
+      );
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-01&endDate=2026-10-15&sortBy=startsAt&sortOrder=asc&customerId=999',
+      );
+      await settleRequests(tester);
+
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters.containsKey('customerId'), isFalse);
+      expect(find.byType(InputChip), findsNothing);
     });
   });
 }

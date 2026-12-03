@@ -90,12 +90,10 @@ void main() {
 
       expect(find.text('Today and upcoming events'), findsOneWidget);
       expect(find.text('Build Day'), findsOneWidget);
-      expect(find.text('View all events'), findsOneWidget);
+      expect(find.text('Event list'), findsOneWidget);
     });
 
-    testWidgets('View all events links to the filtered event list', (
-      tester,
-    ) async {
+    testWidgets('Event list links to the filtered event list', (tester) async {
       final adapter = contextAdapter(
         permissions: [viewInventory, viewEvents],
         forOtherRoutes: (options) {
@@ -119,13 +117,12 @@ void main() {
       );
       final container = await openInventoryDetails(tester, adapter);
 
-      await tester.tap(find.text('View all events'));
+      await tester.tap(find.text('Event list'));
       await settleRequests(tester);
 
-      expect(
-        currentLocation(container),
-        AppRoutes.eventListPath(inventoryId: 42),
-      );
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.path, AppRoutes.eventList);
+      expect(uri.queryParameters['inventoryId'], '42');
     });
 
     testWidgets('a failure shows the server message rather than spinning on', (

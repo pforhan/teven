@@ -4412,3 +4412,19 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Tests.** `InvitationServiceTest` covers soft revoke.
 
 **Verified:** `./teven verify-backend` and `./teven verify`.
+
+---
+
+### 2026-12-03 — 10.37: events list date-range navigation, URL state, filter chips
+
+**Implemented task 10.37.** The event list now uses a bounded reader-zone date range instead of a start-date-only floor, with shareable URL state and removable customer/inventory filter chips.
+
+**Flutter.** `EventListScreen` defaults to today..today+14 (inclusive) when no date params are supplied; `Today` resets that default range. Added `Earlier`/`Later` quick links above and below the table with 28-day continuity anchors (`Earlier: start=oldStart-28d, end=oldStart`; `Later: start=oldEnd, end=oldEnd+28d`), allowing a 29-day inclusive overlap window. The screen canonicalizes event-list URL state via `replace` and reads/writes `startDate,endDate,search,sortBy,sortOrder,customerId,inventoryId`. Customer/inventory URL filters show name chips near the date fields with X clear; names load through existing customer/inventory APIs, and failed lookups remove the bad filter from page/URL. Links to the screen were renamed to “Event list” in customer/inventory details and calendar toolbar/comment; calendar month-grid golden updated for the label.
+
+**Routing/tests.** `AppRoutes.eventListPath` now supports the full event-list filter param set; router parses all supported params. `event_list_screen_test` updated/extended for default range, URL canonicalization, param parsing, Earlier/Later anchors, end-date picking, and customer/inventory chip clear/bad-filter removal. Inventory details link test updated for canonical URL params.
+
+**Not included:** backend same-org ID enforcement/validation for customer/inventory filters remains split to 10.64.
+
+**Files changed (primary):** `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/widgets/debounced_search_field.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/inventory_details_screen_test.dart`, `flutter_app/test/goldens/calendar_month_grid_june_2025.png`, `docs/FLUTTER-CONVERT.md`.
+
+**Verified:** `./teven verify`.

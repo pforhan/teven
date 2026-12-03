@@ -33,18 +33,22 @@ class DebouncedSearchField extends StatefulWidget {
     required this.onChanged,
     this.hintText = 'Search by name...',
     this.labelText = 'Search',
+    this.initialValue = '',
   });
 
   final ValueChanged<String> onChanged;
   final String hintText;
   final String labelText;
+  final String initialValue;
 
   @override
   State<DebouncedSearchField> createState() => _DebouncedSearchFieldState();
 }
 
 class _DebouncedSearchFieldState extends State<DebouncedSearchField> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
   Timer? _debounce;
 
   @override

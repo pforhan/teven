@@ -233,7 +233,7 @@ class _EventCalendarScreenState extends ConsumerState<EventCalendarScreen> {
 /// it is a two-line helper rather than a repeated three-argument constructor.
 DateTime _monthOf(DateTime date) => DateTime(date.year, date.month);
 
-/// The search box and the "View All Events" link.
+/// The search box and the "Event list" link.
 ///
 /// **Two controls where the calendar this replaced had three**: a search
 /// input, a link to `/events/list`, and the create button — which now sits in
@@ -257,7 +257,7 @@ class _Toolbar extends StatelessWidget {
       OutlinedButton.icon(
         onPressed: () => context.go(AppRoutes.eventList),
         icon: const Icon(Icons.list),
-        label: const Text('View All Events'),
+        label: const Text('Event list'),
       ),
     ],
   );

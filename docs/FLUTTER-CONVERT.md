@@ -455,7 +455,20 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   Verify after: an org-scoped manager can deactivate and restore users in their own organization (subject to safety checks), cannot affect users outside scope, and global-manager behavior remains correct.
 
-- [ ] **10.37** **Add smarter paging/window navigation to the events list (follow-up).** For filtered/event views (including the customer “all events” view), support easier navigation through time windows/pages (e.g. earlier/later ranges or previous/next N events) instead of relying only on manually changing the start date. Coordinate with 10.15 (default/applied limits and caps) and 10.20’s extensible event filter/query model; define the UX and API/query semantics (date-window paging vs offset paging, or both) before implementation.
+- [x] **10.37** **Events list: date-range navigation, filter URL state, and customer/inventory filter chips.** Target `flutter_app/lib/screens/events/event_list_screen.dart` and related event-list plumbing/routes.
+
+  **Decisions (clarified):**
+  - **Links/labels:** Change links to this page from “All Events” / “View All Events” to “Event list” (customer details, inventory details, calendar view button/comment as applicable).
+  - **Date range:** Replace the start-date-only floor with `startDate` + `endDate` filters. Defaults when URL params are not supplied: **today through 14 days from now**, inclusive, interpreted in the reader zone. “Today” resets to that default range. Paging remains within the selected start/end range.
+  - **Earlier/Later quick links:** Add “Earlier” / “Later” quick links below the date fields and repeat them below the table. Do not put “4 weeks” in the UI label; the default range is 2 weeks, so the label should stay simple. Window math preserves continuity and may create a 29-day inclusive range:
+    - **Earlier:** `start = oldStart - 28 days`, `end = oldStart` (first visible day becomes 28 days earlier; last visible day matches the old first day).
+    - **Later:** `start = oldEnd`, `end = oldEnd + 28 days` (first visible day matches the old last day; last visible day becomes 28 days later).
+    - Overlap/duplicated edge data is acceptable/preferred over gaps.
+  - **URL state:** Canonical event-list URL state uses Option B (simplest): support and represent all event-list filter/state params in the URL for share/deep links: `startDate`, `endDate`, `search`, `sortBy`, `sortOrder`, `customerId`, `inventoryId` (validate/ignore bad values safely). Defaults when params are not supplied are as above; when entering with no params, apply defaults. On-page filter/navigation changes should avoid browser history spam (`replace`); sort changes do not need history entries, but sort params must still work in URLs.
+  - **Customer/inventory filter UI:** If `customerId` is present, show the filtered customer name near the date fields with an X to clear it. Apply the same behavior to `inventoryId`; if both are present, show both. Load filter display details via existing customer/inventory APIs (separate fetch/cache). Bad/invalid/inaccessible filter IDs should be removed from the page and URL; note full cross-org enforcement behavior may depend on 10.64 evaluation.
+  - **Scope split:** Same-organization enforcement/validation for `customerId`/`inventoryId` (and a broader CRUD same-org confirmation pass) is split to **10.64**; 10.37 should not silently broaden cross-org behavior.
+
+  **Implemented.** Event list now uses a reader-zone `startDate`/`endDate` range (default today..+14, inclusive), with `Today` resetting the default range and `Earlier`/`Later` quick links above and below the table using 28-day continuity anchors (`Earlier: start=oldStart-28d,end=oldStart`; `Later: start=oldEnd,end=oldEnd+28d`). Event-list URL state is canonicalized via `replace` and supports share/deep-link params `startDate,endDate,search,sortBy,sortOrder,customerId,inventoryId`; entering with no params applies defaults. Customer/inventory URL filters show removable name chips near the date fields (names loaded via existing APIs; failed lookups clear the filter from page/URL). Links to the screen were renamed to “Event list”, and the calendar month-grid golden was updated for the label change. Same-org ID enforcement remains split to 10.64. Verified with `./teven verify`.
 
 - [x] **10.38** **Restrict `MANAGE_ORGANIZATION` to its own organization (no global org listing/access).** Found during manual verification of 10.22: an authenticated Organizer with `MANAGE_ORGANIZATION` (e.g. seeded `charlie`) can call `GET /api/organizations` and receive all organizations because the route allows `VIEW_ORGANIZATIONS_GLOBAL OR MANAGE_ORGANIZATION` and `OrganizationService.getOrganizations(...)` returns an unscoped list. `MANAGE_ORGANIZATION` should not grant visibility into other organizations.
 
@@ -568,6 +581,14 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   - **UI:** Decide where it appears (event details section/tab, dedicated screen, or both) and how to present entries clearly without cluttering primary event workflows. Include empty/loading/error states and permission-aware visibility.
   - **Interactions:** Coordinate with 10.31 (invitation revocation audit), 10.56 (visibility/invitation semantics), 10.57 (past RSVP restrictions), and 10.61 (RSVP provenance) so logged actions match actual behavior.
   - **Tests:** Add backend coverage for recorded actions/permissions and Flutter coverage for the log rendering/filtering/permission states once the contract is decided.
+
+- [ ] **10.64** **Confirm and enforce same-organization/scope rules for cross-entity IDs across CRUD endpoints.** Split out from 10.37. Audit API/service/DAO paths that accept related entity IDs (e.g. event list `customerId`/`inventoryId`, event/customer/inventory/user/organization references, assignments, invitations, RSVPs, reports where applicable) and confirm they enforce same-organization and permission-scope rules consistently.
+
+  **Notes:**
+  - **Motivating case:** 10.37 adds visible customer/inventory event-list filters; the server should validate that supplied `customerId`/`inventoryId` are within the caller’s accessible organization/scope before or alongside filtering.
+  - **Define behavior:** for inaccessible/cross-org/missing related IDs, decide and standardize response semantics (400 vs 404 vs empty/not-applied) per endpoint contract, avoiding cross-org existence leaks.
+  - **Coverage:** include read filters and write/update paths, not only list endpoints. Add backend tests for allowed same-org, disallowed cross-org, and global-manager cases as appropriate.
+  - **Client:** keep UI behavior clear when a filter/reference becomes inaccessible; do not rely on client-only checks.
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)

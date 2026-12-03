@@ -44,10 +44,23 @@ abstract final class AppRoutes {
   static const String events = '/events';
   static const String eventList = '/events/list';
 
-  static String eventListPath({int? customerId, int? inventoryId}) {
+  static String eventListPath({
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? sortBy,
+    String? sortOrder,
+    int? customerId,
+    int? inventoryId,
+  }) {
     final uri = Uri(
       path: eventList,
       queryParameters: {
+        if (startDate != null && startDate.isNotEmpty) 'startDate': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'endDate': endDate,
+        if (search != null && search.isNotEmpty) 'search': search,
+        if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+        if (sortOrder != null && sortOrder.isNotEmpty) 'sortOrder': sortOrder,
         if (customerId != null) 'customerId': '$customerId',
         if (inventoryId != null) 'inventoryId': '$inventoryId',
       },
@@ -341,19 +354,29 @@ List<RouteBase> _shellRoutes(Ref ref) => [
   _guarded(ref, AppRoutes.events, [
     Permission.viewEventsOrganization,
   ], (_) => const EventCalendarScreen()),
-  _guarded(
-    ref,
-    AppRoutes.eventList,
-    [Permission.viewEventsOrganization],
-    (state) => EventListScreen(
-      initialCustomerId: int.tryParse(
-        state.uri.queryParameters['customerId'] ?? '',
-      ),
-      initialInventoryId: int.tryParse(
-        state.uri.queryParameters['inventoryId'] ?? '',
-      ),
-    ),
-  ),
+  _guarded(ref, AppRoutes.eventList, [Permission.viewEventsOrganization], (
+    state,
+  ) {
+    final qp = state.uri.queryParameters;
+    String? validDate(String? value) {
+      if (value == null || value.isEmpty) return null;
+      return DateTime.tryParse(value) == null ? null : value;
+    }
+
+    final sortBy = qp['sortBy'];
+    final sortOrder = qp['sortOrder'];
+    return EventListScreen(
+      initialStartDate: validDate(qp['startDate']),
+      initialEndDate: validDate(qp['endDate']),
+      initialSearch: qp['search']?.isEmpty ?? true ? null : qp['search'],
+      initialSortBy: sortBy == 'title' || sortBy == 'startsAt' ? sortBy : null,
+      initialSortOrder: sortOrder == 'asc' || sortOrder == 'desc'
+          ? sortOrder
+          : null,
+      initialCustomerId: int.tryParse(qp['customerId'] ?? ''),
+      initialInventoryId: int.tryParse(qp['inventoryId'] ?? ''),
+    );
+  }),
   _guarded(ref, AppRoutes.eventCreate, [
     Permission.manageEventsOrganization,
   ], (_) => const CreateEventScreen()),
