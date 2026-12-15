@@ -550,9 +550,13 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   **Implemented.** Server enforces in `EventService.rsvpToEvent`: RSVP changes are rejected with a 400/`BadRequestException` when the event started more than 24 hours ago, allowing same-day/24h usability changes after start while blocking older past events. Flutter mirrors this by disabling RSVP controls with clear feedback ("This event is too far in the past to RSVP.") in event details, event list, day panel, and pending RSVP widget. Edit event form and event staffing dialog show past-event warnings. Added backend service tests for past/within-24h RSVP attempts and a Flutter event-details test for disabled past-event RSVP.
 
-- [ ] **10.58** RSVP status should determine event color and icon on calendar view.  It should be clear what events the user signed up for.  Declines, things the user is not invited to, and past events should be muted colors.  Events that don't meet or exceed "number of staff" that the user can RSVP to should be higlighted with an icon (! maybe?) and special color.
+- [x] **10.58** RSVP status should determine event color and icon on calendar view.  It should be clear what events the user signed up for.  Declines, things the user is not invited to, and past events should be muted colors.  Events that don't meet or exceed "number of staff" that the user can RSVP to should be higlighted with an icon (! maybe?) and special color.
 
   **Notes:** Implement after 10.56/10.57 semantics settle. Define accessible color+icon mapping for accepted/maybe/declined/needs-action/not invited/past/needs-staffing; "not invited" applies where event is visible but user has no RSVP row.
+
+  **Implemented.** Calendar event pills now derive color/icon from the signed-in user's RSVP status and staffing state (past uses a muted version of the future status color but keeps the RSVP status icon; accepted green/check; tentative primary/help; declined muted/cancel; needs-action/open-joinable orange/mail; not-invited muted when not joinable; needs-staffing + can-RSVP highlighted amber/! for not-yet-committed users). Tooltip text includes status ("Open invitation — you can join" for joinable no-RSVP rows) and "Needs staff" when applicable. Updated calendar tests and regenerated the June 2025 month-grid golden to reflect the new mapping.
+
+- [ ] **10.65** **Clarify RSVP/status messaging for users with no RSVP row (including organizers) and simplify past-event messaging.** "You are not invited" is misleading for organizers/managers who can edit the event or add themselves but are not attending. Prefer neutral, action-appropriate wording such as "Not going" / "Did not RSVP" / "Not on roster" (decide final copy), and avoid implying the user cannot participate when they can. For past events, keep logic and messaging simple and consistent for all users (status-focused; no organizer-specific call to action).
 
 - [x] **10.59** Calendar view: always show time, ellipsizing event name as needed.  Consider right-aligning time.
 - [x] **10.60** ability to modify (or jump to a dialog to modify) roster, visibility, open invitation from view event screen.
@@ -589,6 +593,9 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   - **Define behavior:** for inaccessible/cross-org/missing related IDs, decide and standardize response semantics (400 vs 404 vs empty/not-applied) per endpoint contract, avoiding cross-org existence leaks.
   - **Coverage:** include read filters and write/update paths, not only list endpoints. Add backend tests for allowed same-org, disallowed cross-org, and global-manager cases as appropriate.
   - **Client:** keep UI behavior clear when a filter/reference becomes inaccessible; do not rely on client-only checks.
+
+- [ ] **10.66** Improve visibility of responses on events on event detail -- they all look disabled even though they are clickable
+- [ ] **10.67** Bug: organization field shows on create event for non-superadmins.  It's also hardcoded to the teven organization (presumably the first in the DB).  Unclear why we have this field in create; superadmins have to pick an organization before creating an event; it has a tiny bit of utility in that it can be used to reassign an event when editing but this is a vanishingly small scenario.  Let's preserve that for edit but remove the field on create.  should pull the selected organization from the sidebar. 
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)

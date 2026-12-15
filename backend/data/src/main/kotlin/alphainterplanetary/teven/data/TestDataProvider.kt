@@ -439,6 +439,59 @@ suspend fun populateTestData() {
       it[numberOfStaffNeeded] = 0
     } get Events.id
 
+    val greenVistasOpenVolunteerEventId = Events.insert {
+      it[title] = "Community Garden Day"
+      it[startsAt] = eventInstant(today.plusDays(3), LocalTime.of(9, 0), "America/New_York")
+      it[timezone] = "America/New_York"
+      it[durationMinutes] = 180
+      it[location] = "123 Main St"
+      it[description] = "Open volunteer day for garden tasks"
+      it[customerId] = cust1Id
+      it[organizationId] = org1Id
+      it[openInvitation] = true
+      it[openVisibility] = true
+      it[numberOfStaffNeeded] = 2
+    } get Events.id
+    val greenVistasPastOpenEventId = Events.insert {
+      it[title] = "Spring Prep Volunteer Day"
+      it[startsAt] = eventInstant(today.minusDays(4), LocalTime.of(10, 0), "America/New_York")
+      it[timezone] = "America/New_York"
+      it[durationMinutes] = 120
+      it[location] = "456 Business Ave"
+      it[description] = "Drop-in prep day for spring planting"
+      it[customerId] = cust2Id
+      it[organizationId] = org1Id
+      it[openInvitation] = true
+      it[openVisibility] = true
+      it[numberOfStaffNeeded] = 1
+    } get Events.id
+    val urbanBloomOpenVolunteerEventId = Events.insert {
+      it[title] = "Rooftop Open Volunteer Session"
+      it[startsAt] = eventInstant(today.plusDays(4), LocalTime.of(11, 0), "Europe/Berlin")
+      it[timezone] = "Europe/Berlin"
+      it[durationMinutes] = 120
+      it[location] = "321 High St"
+      it[description] = "Open invitation for rooftop planting and watering"
+      it[customerId] = cust4Id
+      it[organizationId] = org2Id
+      it[openInvitation] = true
+      it[openVisibility] = true
+      it[numberOfStaffNeeded] = 2
+    } get Events.id
+    val urbanBloomPastOpenEventId = Events.insert {
+      it[title] = "Park Cleanup Drop-in"
+      it[startsAt] = eventInstant(today.minusDays(6), LocalTime.of(9, 30), "Europe/Berlin")
+      it[timezone] = "Europe/Berlin"
+      it[durationMinutes] = 90
+      it[location] = "789 Park Rd"
+      it[description] = "Open drop-in cleanup session"
+      it[customerId] = cust3Id
+      it[organizationId] = org2Id
+      it[openInvitation] = true
+      it[openVisibility] = true
+      it[numberOfStaffNeeded] = 1
+    } get Events.id
+
     // Associate inventory with Green Vistas and Urban Bloom events so inventory
     // details and event views have realistic usage to display.
     EventInventory.insert {
@@ -776,6 +829,90 @@ suspend fun populateTestData() {
       it[eventId] = scenarioDeactivatedCustomerEventId
       it[userId] = scenarioManagerId
       it[availability] = "accepted"
+    }
+
+    // Calendar/RSVP-state seed data for the core demo orgs (Green Vistas,
+    // Urban Bloom) so the calendar shows a mix of statuses.
+    Rsvps.insert {
+      it[eventId] = lawnMaintenanceEventId
+      it[userId] = user1Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = lawnMaintenanceEventId
+      it[userId] = user2Id
+      it[availability] = "needs_action"
+    }
+    Rsvps.insert {
+      it[eventId] = hedgeTrimmingEventId
+      it[userId] = user1Id
+      it[availability] = "tentative"
+    }
+    Rsvps.insert {
+      it[eventId] = hedgeTrimmingEventId
+      it[userId] = user2Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = fallCleanupEventId
+      it[userId] = user1Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = fallCleanupEventId
+      it[userId] = user2Id
+      it[availability] = "declined"
+    }
+    Rsvps.insert {
+      it[eventId] = morningIrrigationEventId
+      it[userId] = user2Id
+      it[availability] = "needs_action"
+    }
+    Rsvps.insert {
+      it[eventId] = fenceRepairEventId
+      it[userId] = user1Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = gutterCleaningEventId
+      it[userId] = user2Id
+      it[availability] = "tentative"
+    }
+
+    Rsvps.insert {
+      it[eventId] = plantingFlowersEventId
+      it[userId] = user3Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = plantingFlowersEventId
+      it[userId] = user4Id
+      it[availability] = "needs_action"
+    }
+    Rsvps.insert {
+      it[eventId] = rooftopGardenEventId
+      it[userId] = user3Id
+      it[availability] = "declined"
+    }
+    Rsvps.insert {
+      it[eventId] = rooftopGardenEventId
+      it[userId] = user4Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = soilDeliveryEventId
+      it[userId] = user4Id
+      it[availability] = "tentative"
+    }
+    Rsvps.insert {
+      it[eventId] = planterMaintenanceEventId
+      it[userId] = user3Id
+      it[availability] = "accepted"
+    }
+    Rsvps.insert {
+      it[eventId] = greenhouseRepottingEventId
+      it[userId] = user4Id
+      it[availability] = "needs_action"
     }
 
     // Pagination-focused seed data: enough active rows in one org/scope to exceed

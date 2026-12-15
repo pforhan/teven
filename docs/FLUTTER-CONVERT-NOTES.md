@@ -4428,3 +4428,15 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Files changed (primary):** `flutter_app/lib/screens/events/event_list_screen.dart`, `flutter_app/lib/routing/app_router.dart`, `flutter_app/lib/screens/customers/customer_details_screen.dart`, `flutter_app/lib/screens/inventory/inventory_details_screen.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/widgets/debounced_search_field.dart`, `flutter_app/test/event_list_screen_test.dart`, `flutter_app/test/inventory_details_screen_test.dart`, `flutter_app/test/goldens/calendar_month_grid_june_2025.png`, `docs/FLUTTER-CONVERT.md`.
 
 **Verified:** `./teven verify`.
+
+---
+
+### 2026-12-14 — 10.58: calendar RSVP/status coloring and staffing highlight
+
+**Implemented task 10.58.** Calendar event pills now communicate the signed-in user's RSVP/status and staffing state with color and icon (not color alone).
+
+**Flutter.** `flutter_app/lib/screens/events/event_calendar_screen.dart` computes a per-event visual from the current user's RSVP row, `hasEnded`, `numberOfStaffNeeded`/accepted count, and whether the user can RSVP (`ASSIGN_TO_EVENTS_SELF`, same org, open invitation or existing RSVP row or event-manage permission, and not RSVP-closed). Mapping: accepted green/check; tentative primary/help; declined muted/cancel; needs-action orange/mail; not-invited muted (no icon). Past events use a muted version of the same status color and keep the status icon. Events that need staff and the user can still RSVP are highlighted amber with a `!` icon when the user has not already committed (accepted/tentative), giving a call-to-action without hiding signed-up status. Tooltip now includes status and "Needs staff" when applicable.
+
+**Tests/golden.** Updated `flutter_app/test/event_calendar_screen_test.dart` (extended fixture fields, updated "not invited" expectation, added accepted/tentative/declined/past/needs-staffing cases) and regenerated `flutter_app/test/goldens/calendar_month_grid_june_2025.png` because the not-invited default styling changed.
+
+**Verified:** `./teven verify`.

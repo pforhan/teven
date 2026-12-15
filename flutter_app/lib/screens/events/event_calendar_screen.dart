@@ -12,6 +12,7 @@ import '../../core/services/list_query.dart';
 import '../../core/theme/teven_theme.dart';
 import '../../core/util/local_date.dart';
 import '../../models/event.dart';
+import '../../models/permissions.dart';
 import '../../providers/auth_controller.dart';
 import '../../providers/effective_organization_scope.dart';
 import '../../providers/event_list.dart';
@@ -347,9 +348,14 @@ class _CalendarGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // A pill is orange when the server is waiting on *this* user's answer, so
-    // the id has to be read from the context here rather than passed down.
-    final currentUserId = ref.watch(userContextProvider)?.user.userId;
+    // The signed-in user and their permissions determine RSVP/status coloring.
+    final userContext = ref.watch(userContextProvider);
+    final currentUserId = userContext?.user.userId;
+    final gate = ref.watch(permissionGateProvider);
+    final canManageGlobal = gate.has(Permission.manageEventsGlobal);
+    final canManageOrg = gate.has(Permission.manageEventsOrganization);
+    final canAssignToEventsSelf = gate.has(Permission.assignToEventsSelf);
+    final userOrgId = userContext?.user.organization.organizationId;
 
     // The day an event lands on is its date in the reader's zone — an event at
     // 02:00 Berlin is on the previous day in New York, and one at 23:00 Berlin
@@ -473,6 +479,10 @@ class _CalendarGrid extends ConsumerWidget {
                     event: event,
                     currentUserId: currentUserId,
                     readerZone: readerZone,
+                    canAssignToEventsSelf: canAssignToEventsSelf,
+                    canManageGlobal: canManageGlobal,
+                    canManageOrg: canManageOrg,
+                    userOrganizationId: userOrgId,
                   ),
                 if (dayEvents.length > kMaxEventsPerDay)
                   Padding(
@@ -606,10 +616,10 @@ const double _rowHeight =
 const DaysOfWeekStyle _daysOfWeekStyle = DaysOfWeekStyle(
   decoration: BoxDecoration(
     border: Border(
-      top: BorderSide(color: TevenTheme.gridline),
-      bottom: BorderSide(color: TevenTheme.gridline),
-      left: BorderSide(color: TevenTheme.gridline),
-      right: BorderSide(color: TevenTheme.gridline),
+      top: BorderSide(color: TevenTheme.calendarGridline),
+      bottom: BorderSide(color: TevenTheme.calendarGridline),
+      left: BorderSide(color: TevenTheme.calendarGridline),
+      right: BorderSide(color: TevenTheme.calendarGridline),
     ),
   ),
 );
@@ -653,7 +663,7 @@ class _DayCell extends StatelessWidget {
       // the cell makes "the 14th of March" one findable widget, which is what
       // the placement tests need to be about placement.
       key: ValueKey('day-${formatLocalDate(day)}'),
-      color: isToday ? TevenTheme.todayHighlight : Colors.transparent,
+      color: isToday ? TevenTheme.calendarTodayHighlight : Colors.transparent,
       alignment: Alignment.topLeft,
       // **The rules, drawn over the cell rather than under it.**
       //
@@ -670,10 +680,10 @@ class _DayCell extends StatelessWidget {
       foregroundDecoration: BoxDecoration(
         border: Border(
           left: _columnOf(day) == 0
-              ? const BorderSide(color: TevenTheme.gridline)
+              ? const BorderSide(color: TevenTheme.calendarGridline)
               : BorderSide.none,
-          right: const BorderSide(color: TevenTheme.gridline),
-          bottom: const BorderSide(color: TevenTheme.gridline),
+          right: const BorderSide(color: TevenTheme.calendarGridline),
+          bottom: const BorderSide(color: TevenTheme.calendarGridline),
         ),
       ),
       child: Stack(
@@ -831,7 +841,7 @@ class _DayOfWeekCell extends StatelessWidget {
         border: Border(
           left: _columnOf(day) == 0
               ? BorderSide.none
-              : const BorderSide(color: TevenTheme.gridline),
+              : const BorderSide(color: TevenTheme.calendarGridline),
         ),
       ),
       child: Text(
@@ -855,25 +865,62 @@ class _EventPill extends StatelessWidget {
     required this.event,
     required this.currentUserId,
     required this.readerZone,
+    required this.canAssignToEventsSelf,
+    required this.canManageGlobal,
+    required this.canManageOrg,
+    required this.userOrganizationId,
   });
 
   final EventResponse event;
   final int? currentUserId;
   final String readerZone;
+  final bool canAssignToEventsSelf;
+  final bool canManageGlobal;
+  final bool canManageOrg;
+  final int? userOrganizationId;
 
   @override
   Widget build(BuildContext context) {
-    // Orange means the server is waiting on *this* user's answer.
-    final needsAction =
-        currentUserId != null &&
-        event.rsvps.any(
-          (rsvp) =>
-              rsvp.userId == currentUserId &&
-              rsvp.availability == RsvpAvailability.needsAction,
-        );
+    final myRsvp = currentUserId == null
+        ? null
+        : event.rsvps.where((rsvp) => rsvp.userId == currentUserId).firstOrNull;
+    final myAvailability = myRsvp?.availability;
+    final isPast = event.hasEnded;
+    final acceptedCount = event.rsvps
+        .where((rsvp) => rsvp.availability == RsvpAvailability.accepted)
+        .length;
+    final needsStaffing =
+        event.numberOfStaffNeeded > 0 &&
+        acceptedCount < event.numberOfStaffNeeded;
+    final sameOrg =
+        userOrganizationId != null &&
+        event.organization.organizationId == userOrganizationId;
+    final canManage = canManageGlobal || (canManageOrg && sameOrg);
+    final hasRsvpRow = myRsvp != null;
+    final canRsvpTo =
+        !event.isRsvpClosed &&
+        canAssignToEventsSelf &&
+        sameOrg &&
+        (event.openInvitation || hasRsvpRow || canManage);
+
+    final visual = _visualFor(
+      isPast: isPast,
+      availability: myAvailability,
+      needsStaffing: needsStaffing,
+      canRsvpTo: canRsvpTo,
+    );
 
     final time = event.timeIn(readerZone);
-    final label = '${event.title} $time';
+    final statusLabel = switch (myAvailability) {
+      RsvpAvailability.accepted => 'You are going',
+      RsvpAvailability.tentative => 'You responded maybe',
+      RsvpAvailability.declined => 'You declined',
+      RsvpAvailability.needsAction => 'Your response is needed',
+      _ => canRsvpTo ? 'Open invitation — you can join' : 'You are not invited',
+    };
+    final label =
+        '${event.title} $time • $statusLabel'
+        '${needsStaffing && canRsvpTo && !isPast ? ' • Needs staff' : ''}';
     const textStyle = TextStyle(
       color: Colors.white,
       fontSize: _eventPillFontSize,
@@ -900,14 +947,16 @@ class _EventPill extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
-              color: needsAction
-                  ? TevenTheme.requestedRsvp
-                  : TevenTheme.primary,
+              color: visual.color,
               // A 5px radius on the bar.
               borderRadius: BorderRadius.circular(5),
             ),
             child: Row(
               children: [
+                if (visual.icon != null) ...[
+                  Icon(visual.icon, size: 11, color: Colors.white),
+                  const SizedBox(width: 2),
+                ],
                 Expanded(
                   child: Text(
                     event.title,
@@ -925,4 +974,60 @@ class _EventPill extends StatelessWidget {
       ),
     );
   }
+
+  _EventPillVisual _visualFor({
+    required bool isPast,
+    required String? availability,
+    required bool needsStaffing,
+    required bool canRsvpTo,
+  }) {
+    final base = switch (availability) {
+      RsvpAvailability.accepted => const _EventPillVisual(
+        color: TevenTheme.calendarSignedUp,
+        icon: Icons.check_circle,
+      ),
+      RsvpAvailability.tentative => const _EventPillVisual(
+        color: TevenTheme.calendarTentative,
+        icon: Icons.help,
+      ),
+      RsvpAvailability.declined => const _EventPillVisual(
+        color: TevenTheme.calendarMuted,
+        icon: Icons.cancel,
+      ),
+      RsvpAvailability.needsAction when needsStaffing && canRsvpTo =>
+        const _EventPillVisual(
+          color: TevenTheme.calendarNeedsStaffing,
+          icon: Icons.priority_high,
+        ),
+      RsvpAvailability.needsAction => const _EventPillVisual(
+        color: TevenTheme.calendarNeedsResponse,
+        icon: Icons.mail_outline,
+      ),
+      _ when needsStaffing && canRsvpTo => const _EventPillVisual(
+        color: TevenTheme.calendarNeedsStaffing,
+        icon: Icons.priority_high,
+      ),
+      _ when canRsvpTo => const _EventPillVisual(
+        color: TevenTheme.calendarNeedsResponse,
+        icon: Icons.mail_outline,
+      ),
+      _ => const _EventPillVisual(color: TevenTheme.calendarMuted, icon: null),
+    };
+    if (!isPast) return base;
+    return _EventPillVisual(
+      color: _mutedPastColor(base.color),
+      icon: base.icon,
+    );
+  }
+
+  static Color _mutedPastColor(Color color) {
+    return Color.lerp(color, TevenTheme.calendarPastBlend, 0.45)!;
+  }
+}
+
+class _EventPillVisual {
+  const _EventPillVisual({required this.color, required this.icon});
+
+  final Color color;
+  final IconData? icon;
 }

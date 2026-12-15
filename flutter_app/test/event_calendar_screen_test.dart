@@ -35,6 +35,9 @@ void main() {
     String timezone = 'UTC',
     String? startsAt,
     List<Map<String, dynamic>> rsvps = const [],
+    bool openInvitation = false,
+    int numberOfStaffNeeded = 0,
+    int durationMinutes = 1440,
   }) {
     final t = time.length == 5 ? '$time:00' : time;
     return {
@@ -44,7 +47,7 @@ void main() {
       'time': t,
       'startsAt': startsAt ?? '${date}T${t}Z',
       'timezone': timezone,
-      'durationMinutes': 60,
+      'durationMinutes': durationMinutes,
       'location': null,
       'latitude': null,
       'longitude': null,
@@ -59,8 +62,9 @@ void main() {
         'contactInformation': '',
         'timezone': 'UTC',
       },
-      'openInvitation': false,
-      'numberOfStaffNeeded': 0,
+      'openInvitation': openInvitation,
+      'openVisibility': true,
+      'numberOfStaffNeeded': numberOfStaffNeeded,
     };
   }
 
@@ -307,7 +311,7 @@ void main() {
               matching: find.byType(Container),
             ),
           )
-          .where((c) => c.color == TevenTheme.todayHighlight);
+          .where((c) => c.color == TevenTheme.calendarTodayHighlight);
       expect(containers, isNotEmpty);
     });
 
@@ -335,23 +339,220 @@ void main() {
       );
       await openCalendar(tester, adapter);
 
-      expect(pillFill(tester, 10), TevenTheme.requestedRsvp);
+      expect(pillFill(tester, 10), TevenTheme.calendarNeedsResponse);
     });
 
-    testWidgets("another user's pending RSVP leaves the bar the default blue", (
+    testWidgets(
+      "an event the user is not invited to is muted (not the signed-up color)",
+      (tester) async {
+        final today = DateTime.now().toUtc();
+        final adapter = calendarAdapter(
+          events: [
+            eventJson(
+              id: 11,
+              title: 'Someone else',
+              date: formatLocalDate(today),
+              rsvps: [
+                {
+                  'userId': 99,
+                  'displayName': 'Bob',
+                  'email': '',
+                  'availability': 'needs_action',
+                },
+              ],
+            ),
+          ],
+        );
+        await openCalendar(tester, adapter);
+
+        // The current user has no RSVP row on this event, so it is "not
+        // invited" and muted even though another user has a pending RSVP.
+        expect(pillFill(tester, 11), TevenTheme.calendarMuted);
+        expect(pillFill(tester, 11), isNot(TevenTheme.calendarNeedsResponse));
+      },
+    );
+
+    testWidgets('an open-invitation event the user can join looks actionable', (
       tester,
     ) async {
       final today = DateTime.now().toUtc();
       final adapter = calendarAdapter(
+        permissions: const [viewEvents, manageEvents, 'ASSIGN_TO_EVENTS_SELF'],
         events: [
           eventJson(
-            id: 11,
-            title: 'Someone else',
+            id: 18,
+            title: 'Open event',
             date: formatLocalDate(today),
-            rsvps: [
+            openInvitation: true,
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(pillFill(tester, 18), TevenTheme.calendarNeedsResponse);
+      expect(
+        find.descendant(
+          of: pillFor(18),
+          matching: find.byIcon(Icons.mail_outline),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an accepted RSVP is green with a check icon', (tester) async {
+      final today = DateTime.now().toUtc();
+      final adapter = calendarAdapter(
+        events: [
+          eventJson(
+            id: 12,
+            title: 'Signed up',
+            date: formatLocalDate(today),
+            rsvps: const [
               {
-                'userId': 99,
-                'displayName': 'Bob',
+                'userId': 1,
+                'displayName': 'Ada',
+                'email': '',
+                'availability': 'accepted',
+              },
+            ],
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(pillFill(tester, 12), TevenTheme.calendarSignedUp);
+      expect(
+        find.descendant(
+          of: pillFor(12),
+          matching: find.byIcon(Icons.check_circle),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a tentative RSVP is blue with a help icon', (tester) async {
+      final today = DateTime.now().toUtc();
+      final adapter = calendarAdapter(
+        events: [
+          eventJson(
+            id: 13,
+            title: 'Maybe',
+            date: formatLocalDate(today),
+            rsvps: const [
+              {
+                'userId': 1,
+                'displayName': 'Ada',
+                'email': '',
+                'availability': 'tentative',
+              },
+            ],
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(pillFill(tester, 13), TevenTheme.calendarTentative);
+      expect(
+        find.descendant(of: pillFor(13), matching: find.byIcon(Icons.help)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a declined RSVP is muted', (tester) async {
+      final today = DateTime.now().toUtc();
+      final adapter = calendarAdapter(
+        events: [
+          eventJson(
+            id: 14,
+            title: 'Declined',
+            date: formatLocalDate(today),
+            rsvps: const [
+              {
+                'userId': 1,
+                'displayName': 'Ada',
+                'email': '',
+                'availability': 'declined',
+              },
+            ],
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(pillFill(tester, 14), TevenTheme.calendarMuted);
+      expect(
+        find.descendant(of: pillFor(14), matching: find.byIcon(Icons.cancel)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a past event uses a muted version of its status color', (
+      tester,
+    ) async {
+      final now = DateTime.now().toUtc();
+      // Keep in the shown month and clearly ended.
+      final past = now.day > 2
+          ? DateTime.utc(now.year, now.month, now.day - 2, 9, 0)
+          : DateTime.utc(now.year, now.month, now.day, 0, 0);
+      final adapter = calendarAdapter(
+        events: [
+          eventJson(
+            id: 15,
+            title: 'Old event',
+            date: formatLocalDate(past),
+            startsAt:
+                '${formatLocalDate(past)}T${past.hour.toString().padLeft(2, '0')}:00:00Z',
+            durationMinutes: 1,
+            rsvps: const [
+              {
+                'userId': 1,
+                'displayName': 'Ada',
+                'email': '',
+                'availability': 'accepted',
+              },
+            ],
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(
+        pillFill(tester, 15),
+        Color.lerp(
+          TevenTheme.calendarSignedUp,
+          TevenTheme.calendarPastBlend,
+          0.45,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: pillFor(15),
+          matching: find.byIcon(Icons.check_circle),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a past needs-action event is muted but shows mail icon', (
+      tester,
+    ) async {
+      final now = DateTime.now().toUtc();
+      final past = now.day > 2
+          ? DateTime.utc(now.year, now.month, now.day - 2, 10, 0)
+          : DateTime.utc(now.year, now.month, now.day, 0, 0);
+      final adapter = calendarAdapter(
+        events: [
+          eventJson(
+            id: 17,
+            title: 'Past needs response',
+            date: formatLocalDate(past),
+            startsAt:
+                '${formatLocalDate(past)}T${past.hour.toString().padLeft(2, '0')}:00:00Z',
+            durationMinutes: 1,
+            rsvps: const [
+              {
+                'userId': 1,
+                'displayName': 'Ada',
                 'email': '',
                 'availability': 'needs_action',
               },
@@ -361,12 +562,56 @@ void main() {
       );
       await openCalendar(tester, adapter);
 
-      // The orange check compares the RSVP's user id with the signed-in user's
-      // *and* the availability. Checking the user alone would paint every bar
-      // orange on any organization with any outstanding RSVP.
-      expect(pillFill(tester, 11), TevenTheme.primary);
-      expect(pillFill(tester, 11), isNot(TevenTheme.requestedRsvp));
+      expect(
+        pillFill(tester, 17),
+        Color.lerp(
+          TevenTheme.calendarNeedsResponse,
+          TevenTheme.calendarPastBlend,
+          0.45,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: pillFor(17),
+          matching: find.byIcon(Icons.mail_outline),
+        ),
+        findsOneWidget,
+      );
     });
+
+    testWidgets(
+      'an event needing staff that the user can RSVP to is highlighted',
+      (tester) async {
+        final today = DateTime.now().toUtc();
+        final adapter = calendarAdapter(
+          permissions: const [
+            viewEvents,
+            manageEvents,
+            'ASSIGN_TO_EVENTS_SELF',
+          ],
+          events: [
+            eventJson(
+              id: 16,
+              title: 'Needs staff',
+              date: formatLocalDate(today),
+              openInvitation: true,
+              numberOfStaffNeeded: 2,
+              rsvps: const [],
+            ),
+          ],
+        );
+        await openCalendar(tester, adapter);
+
+        expect(pillFill(tester, 16), TevenTheme.calendarNeedsStaffing);
+        expect(
+          find.descendant(
+            of: pillFor(16),
+            matching: find.byIcon(Icons.priority_high),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('navigation', () {
@@ -655,8 +900,8 @@ void main() {
       // colour the grid has always been drawn in.
       final cell = tester.widget<Container>(dayCell(DateTime.now().toUtc()));
       final border = (cell.foregroundDecoration! as BoxDecoration).border!;
-      expect((border as Border).right.color, TevenTheme.gridline);
-      expect(border.bottom.color, TevenTheme.gridline);
+      expect((border as Border).right.color, TevenTheme.calendarGridline);
+      expect(border.bottom.color, TevenTheme.calendarGridline);
     });
 
     testWidgets('only the first column is ruled on its left', (tester) async {
@@ -677,7 +922,7 @@ void main() {
 
       final sundayBorder = borderOf(tester, dayCell(sunday));
       final mondayBorder = borderOf(tester, dayCell(monday));
-      expect(sundayBorder.left.color, TevenTheme.gridline);
+      expect(sundayBorder.left.color, TevenTheme.calendarGridline);
       expect(mondayBorder.left.style, BorderStyle.none);
     });
 
@@ -698,7 +943,7 @@ void main() {
         ((monday.foregroundDecoration! as BoxDecoration).border! as Border)
             .left
             .color,
-        TevenTheme.gridline,
+        TevenTheme.calendarGridline,
       );
       expect(
         ((sunday.foregroundDecoration! as BoxDecoration).border! as Border)

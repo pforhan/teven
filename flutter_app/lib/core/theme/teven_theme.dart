@@ -59,10 +59,22 @@ abstract final class TevenTheme {
   static const Color onSuccessSurface = Color(0xFF0F5132);
 
   /// Today's date highlight in the original calendar.
-  static const Color todayHighlight = Color(0xFFE7F0F7);
+  static const Color calendarTodayHighlight = Color(0xFFE7F0F7);
 
+  // Calendar event-pill colors (aliases keep calendar styling in one place).
+  static const Color calendarSignedUp = success;
+  static const Color calendarTentative = primary;
   /// The unresolved "needs action" RSVP pill in the calendar.
-  static const Color requestedRsvp = Color(0xFFFFA500);
+  static const Color calendarNeedsResponse = Color(0xFFFFA500);
+
+  /// Muted calendar event pill (declined / not-joinable no-RSVP states).
+  static const Color calendarMuted = Color(0xFF868E96);
+
+  /// Highlight for events needing staff that the user can still RSVP to.
+  static const Color calendarNeedsStaffing = Color(0xFFB45309);
+
+  /// Blend target used to mute past-event pill colors.
+  static const Color calendarPastBlend = Color(0xFFD3D8DD);
 
   /// The month grid's rules.
   ///
@@ -70,7 +82,7 @@ abstract final class TevenTheme {
   /// borders, and the value the calendar's grid has always been drawn in. The
   /// nearest colour in the app's own palette is Bootstrap's `$gray-200` —
   /// [ColorScheme.outlineVariant] — which is lighter.
-  static const Color gridline = Color(0xFFDDDDDD);
+  static const Color calendarGridline = Color(0xFFDDDDDD);
 
   /// The full scheme.
   ///
