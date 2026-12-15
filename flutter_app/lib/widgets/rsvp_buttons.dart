@@ -46,7 +46,7 @@ class RsvpButtons extends StatelessWidget {
         tooltip: tooltip('RSVP Yes'),
         semanticLabel: 'RSVP Yes',
         selected: current == RsvpAvailability.accepted,
-        selectedColor: TevenTheme.success,
+        actionColor: TevenTheme.rsvpAccepted,
         enabled: enabled,
         onPressed: () => onSelected(RsvpAvailability.accepted),
       ),
@@ -55,7 +55,7 @@ class RsvpButtons extends StatelessWidget {
         tooltip: tooltip('RSVP Maybe'),
         semanticLabel: 'RSVP Maybe',
         selected: current == RsvpAvailability.tentative,
-        selectedColor: Theme.of(context).colorScheme.primary,
+        actionColor: TevenTheme.rsvpTentative,
         enabled: enabled,
         onPressed: () => onSelected(RsvpAvailability.tentative),
       ),
@@ -64,7 +64,7 @@ class RsvpButtons extends StatelessWidget {
         tooltip: tooltip('RSVP No'),
         semanticLabel: 'RSVP No',
         selected: current == RsvpAvailability.declined,
-        selectedColor: TevenTheme.danger,
+        actionColor: TevenTheme.rsvpDeclined,
         enabled: enabled,
         onPressed: () => onSelected(RsvpAvailability.declined),
       ),
@@ -73,6 +73,7 @@ class RsvpButtons extends StatelessWidget {
         tooltip: tooltip('Clear RSVP'),
         semanticLabel: 'Clear RSVP',
         selected: false,
+        actionColor: TevenTheme.rsvpClear,
         enabled: enabled && current != null,
         onPressed: () => onSelected(RsvpAvailability.needsAction),
       ),
@@ -109,7 +110,7 @@ class _RsvpIconButton extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     required this.enabled,
-    this.selectedColor,
+    required this.actionColor,
   });
 
   final IconData icon;
@@ -118,12 +119,11 @@ class _RsvpIconButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onPressed;
   final bool enabled;
-  final Color? selectedColor;
+  final Color actionColor;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fill = selectedColor ?? scheme.primary;
     return IconButton(
       tooltip: tooltip,
       onPressed: enabled ? onPressed : null,
@@ -133,15 +133,24 @@ class _RsvpIconButton extends StatelessWidget {
         minHeight: kRsvpButtonSize,
       ),
       style: IconButton.styleFrom(
-        backgroundColor: selected ? fill : scheme.surfaceContainerHighest,
-        foregroundColor: selected ? Colors.white : scheme.outline,
+        backgroundColor: selected
+            ? actionColor
+            : actionColor.withValues(alpha: 0.10),
+        foregroundColor: selected ? Colors.white : actionColor,
         disabledBackgroundColor: selected
-            ? fill.withValues(alpha: 0.5)
+            ? actionColor.withValues(alpha: 0.45)
             : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
         disabledForegroundColor: selected
             ? Colors.white.withValues(alpha: 0.8)
-            : scheme.outline.withValues(alpha: 0.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            : scheme.outline.withValues(alpha: 0.45),
+        side: BorderSide(
+          color: !enabled
+              ? scheme.outline.withValues(alpha: 0.25)
+              : selected
+              ? actionColor
+              : actionColor.withValues(alpha: 0.45),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
       icon: Icon(icon, size: 18, semanticLabel: semanticLabel),
     );

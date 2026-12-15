@@ -596,9 +596,11 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   - **Coverage:** include read filters and write/update paths, not only list endpoints. Add backend tests for allowed same-org, disallowed cross-org, and global-manager cases as appropriate.
   - **Client:** keep UI behavior clear when a filter/reference becomes inaccessible; do not rely on client-only checks.
 
-- [ ] **10.66** Improve visibility of responses on events on event detail -- they all look disabled even though they are clickable
-- [ ] **10.67** Bug: organization field shows on create event for non-superadmins.  It's also hardcoded to the teven organization (presumably the first in the DB).  Unclear why we have this field in create; superadmins have to pick an organization before creating an event; it has a tiny bit of utility in that it can be used to reassign an event when editing but this is a vanishingly small scenario.  Let's preserve that for edit but remove the field on create.  should pull the selected organization from the sidebar. 
+- [x] **10.66** Improve visibility of responses on events on event detail -- they all look disabled even though they are clickable
+- [ ] **10.67** Bug: organization field shows on create event for non-superadmins.  It's also hardcoded to the teven organization (presumably the first in the DB).  Unclear why we have this field in create; superadmins have to pick an organization before creating an event; it has a tiny bit of utility in that it can be used to reassign an event when editing but this is a vanishingly small scenario.  Let's preserve that for edit but remove the field on create.  should pull the selected organization from the sidebar.
 - [ ] **10.68** Like the pending RSVP section on event calendar, add an Upcoming Open Events section for any open invitation events in the next 2 weeks.  If wide enough, make two columns of the sections; as the screen narrows stack them with upcoming below pending.
+- [ ] **10.69** Event details: instead of showing other events panel with 1 entry of this event 
+- [ ] **10.70** Event details bug: organization shows in other events panel when signed into a non-superadmin user.  This should only show up when a superadmin has "all organizations" selected in the side panel, or if the organization they have selected there does not match the event's organization.
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)

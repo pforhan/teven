@@ -61,9 +61,17 @@ abstract final class TevenTheme {
   /// Today's date highlight in the original calendar.
   static const Color calendarTodayHighlight = Color(0xFFE7F0F7);
 
+  // RSVP action/response colors.
+  static const Color rsvpAccepted = success;
+  static const Color rsvpTentative = primary;
+  static const Color rsvpDeclined = danger;
+
+  /// Neutral "clear / undo" RSVP action.
+  static const Color rsvpClear = secondary;
+
   // Calendar event-pill colors (aliases keep calendar styling in one place).
-  static const Color calendarSignedUp = success;
-  static const Color calendarTentative = primary;
+  static const Color calendarSignedUp = rsvpAccepted;
+  static const Color calendarTentative = rsvpTentative;
 
   /// The unresolved "needs action" RSVP pill in the calendar.
   static const Color calendarNeedsResponse = Color(0xFFFFA500);

@@ -4440,3 +4440,15 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Tests/golden.** Updated `flutter_app/test/event_calendar_screen_test.dart` (extended fixture fields, updated "not invited" expectation, added accepted/tentative/declined/past/needs-staffing cases) and regenerated `flutter_app/test/goldens/calendar_month_grid_june_2025.png` because the not-invited default styling changed.
 
 **Verified:** `./teven verify`.
+
+---
+
+### 2026-12-15 — 10.66: clearer RSVP button affordance
+
+**Implemented task 10.66.** RSVP icon buttons no longer read as disabled when they are actionable.
+
+**Flutter.** `flutter_app/lib/widgets/rsvp_buttons.dart` now renders enabled, unselected RSVP actions as color-coded clickable controls: a light tint of the action color background, the action color icon, and a visible border. Selected actions remain solid-filled with a white icon. Disabled actions remain muted. The clear action uses a neutral secondary color.
+
+`flutter_app/lib/screens/events/event_details_screen.dart` gives the event-details "Your Availability" card a small prominence cue when the user can RSVP but has not answered yet: a subtle primary border and a short prompt ("Let the organizer know if you can make it."). List-based usages keep their existing layout.
+
+**Verified:** `./teven verify`.

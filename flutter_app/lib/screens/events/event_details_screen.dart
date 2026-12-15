@@ -226,13 +226,20 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
   ///
   /// The original found it among the event's RSVPs by user id rather than
   /// reading a denormalized field — the server sends no "your answer" on the
-  /// event — and turned an empty availability into "no answer".
+  /// event — and turned an empty availability into "no answer". A cleared
+  /// response is stored as `needs_action` (the row stays), so it counts as no
+  /// answer here too.
   String? _statusOf(EventResponse event) {
     final userId = ref.read(userContextProvider)?.user.userId;
     if (userId == null) return null;
     for (final rsvp in event.rsvps) {
       if (rsvp.userId == userId) {
-        return rsvp.availability.isEmpty ? null : rsvp.availability;
+        final availability = rsvp.availability;
+        if (availability.isEmpty ||
+            availability == RsvpAvailability.needsAction) {
+          return null;
+        }
+        return availability;
       }
     }
     return null;
@@ -452,22 +459,35 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                   children: [
                     LayoutBuilder(
                       builder: (context, constraints) {
+                        final canRsvp = canJoin && !event.isRsvpClosed;
+                        final wide =
+                            constraints.maxWidth >= kTwoColumnContentWidth;
+                        final availability = _AvailabilityCard(
+                          enabled: canRsvp,
+                          disabledMessage: event.isRsvpClosed
+                              ? 'This event is too far in the past to RSVP.'
+                              : (canJoin
+                                    ? null
+                                    : "You can't RSVP to this event."),
+                          myRsvpStatus: _myRsvpStatus,
+                          submitting: _submitting,
+                          onRsvp: (value) => unawaited(_rsvp(value)),
+                          embedded: !wide && canRsvp,
+                        );
                         final main = _EventCard(
                           event: event,
                           readerZone: readerZone,
                           actionError: _actionError,
+                          availability: !wide && canRsvp ? availability : null,
                         );
                         final side = _Sidebar(
                           event: event,
                           readerZone: readerZone,
-                          canJoin: canJoin,
                           canManage: canManage,
-                          myRsvpStatus: _myRsvpStatus,
-                          submitting: _submitting,
                           backToDay: widget.backToDay,
-                          onRsvp: (availability) =>
-                              unawaited(_rsvp(availability)),
                           onEditSettings: () => unawaited(_editStaffing(event)),
+                          availability: wide || !canRsvp ? availability : null,
+                          availabilityBeforeOtherEvents: wide && canRsvp,
                         );
 
                         // **`col-lg-8` / `col-lg-4`, one column below.**
@@ -487,7 +507,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                         // sidebar stacks under the card instead — and the thing
                         // that decides it is the width of the *card*, not of the
                         // window.
-                        if (constraints.maxWidth < kTwoColumnContentWidth) {
+                        if (!wide) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [main, const SizedBox(height: 16), side],
@@ -595,11 +615,15 @@ class _EventCard extends StatelessWidget {
     required this.event,
     required this.readerZone,
     required this.actionError,
+    this.availability,
   });
 
   final EventResponse event;
   final String readerZone;
   final ApiException? actionError;
+
+  /// RSVP controls shown inline when the layout places them in the main card.
+  final Widget? availability;
 
   @override
   Widget build(BuildContext context) {
@@ -621,6 +645,10 @@ class _EventCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _MetaRow(event: event, readerZone: readerZone),
+            if (availability != null) ...[
+              const SizedBox(height: 16),
+              availability!,
+            ],
             // **The banners sit here,** where the original put them: under the
             // title, above the description.
             if (actionError != null) ...[
@@ -966,24 +994,24 @@ class _Sidebar extends ConsumerWidget {
   const _Sidebar({
     required this.event,
     required this.readerZone,
-    required this.canJoin,
     required this.canManage,
-    required this.myRsvpStatus,
-    required this.submitting,
     required this.backToDay,
-    required this.onRsvp,
     required this.onEditSettings,
+    this.availability,
+    this.availabilityBeforeOtherEvents = false,
   });
 
   final EventResponse event;
   final String readerZone;
-  final bool canJoin;
   final bool canManage;
-  final String? myRsvpStatus;
-  final bool submitting;
   final String? backToDay;
-  final ValueChanged<String> onRsvp;
   final VoidCallback onEditSettings;
+
+  /// RSVP controls, when placed in the sidebar.
+  final Widget? availability;
+
+  /// Whether [availability] is shown above the other-events panel.
+  final bool availabilityBeforeOtherEvents;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -993,9 +1021,14 @@ class _Sidebar extends ConsumerWidget {
         selectedOrganization.organizationId !=
             event.organization.organizationId;
 
+    final availability = this.availability;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (availability != null && availabilityBeforeOtherEvents) ...[
+          availability,
+          const SizedBox(height: 16),
+        ],
         // The panel fetches the events on this event's day, in this event's
         // organization, and marks this event's placement with a ghost marker.
         DayEventsPanel(
@@ -1012,16 +1045,10 @@ class _Sidebar extends ConsumerWidget {
           ),
           eventDetailsBackToDay: backToDay,
         ),
-        const SizedBox(height: 16),
-        _AvailabilityCard(
-          enabled: canJoin && !event.isRsvpClosed,
-          disabledMessage: event.isRsvpClosed
-              ? 'This event is too far in the past to RSVP.'
-              : (canJoin ? null : "You can't RSVP to this event."),
-          myRsvpStatus: myRsvpStatus,
-          submitting: submitting,
-          onRsvp: onRsvp,
-        ),
+        if (availability != null && !availabilityBeforeOtherEvents) ...[
+          const SizedBox(height: 16),
+          availability,
+        ],
         const SizedBox(height: 16),
         _VisibilityCard(
           event: event,
@@ -1047,6 +1074,7 @@ class _AvailabilityCard extends StatelessWidget {
     required this.myRsvpStatus,
     required this.submitting,
     required this.onRsvp,
+    this.embedded = false,
   });
 
   final bool enabled;
@@ -1055,39 +1083,79 @@ class _AvailabilityCard extends StatelessWidget {
   final bool submitting;
   final ValueChanged<String> onRsvp;
 
+  /// When true, renders as a flat section (no outer Card) so it can sit inside
+  /// another card without double padding.
+  final bool embedded;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final unanswered = myRsvpStatus == null;
+    final showPromptBorder = enabled && unanswered;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Your Availability',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        if (enabled && unanswered) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Let the organizer know if you can make it.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.secondary,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (enabled)
+          RsvpButtons(
+            currentAvailability: myRsvpStatus,
+            enabled: !submitting,
+            onSelected: onRsvp,
+          )
+        else
+          Text(
+            disabledMessage ?? "You can't RSVP to this event.",
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.secondary,
+            ),
+          ),
+      ],
+    );
+
+    if (embedded) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: showPromptBorder
+              ? theme.colorScheme.primary.withValues(alpha: 0.04)
+              : theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: showPromptBorder
+                ? theme.colorScheme.primary.withValues(alpha: 0.35)
+                : theme.colorScheme.outlineVariant,
+          ),
+        ),
+        child: content,
+      );
+    }
+
     return Card(
       elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Your Availability',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+      shape: showPromptBorder
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: 0.35),
               ),
-            ),
-            const SizedBox(height: 12),
-            if (enabled)
-              RsvpButtons(
-                currentAvailability: myRsvpStatus,
-                enabled: !submitting,
-                onSelected: onRsvp,
-              )
-            else
-              Text(
-                disabledMessage ?? "You can't RSVP to this event.",
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.secondary,
-                ),
-              ),
-          ],
-        ),
-      ),
+            )
+          : null,
+      child: Padding(padding: const EdgeInsets.all(16), child: content),
     );
   }
 }
