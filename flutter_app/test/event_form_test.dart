@@ -495,25 +495,19 @@ void main() {
   });
 
   group('organization (9.16/9.17)', () {
-    testWidgets(
-      'org dropdown is present and not selectable for org-scoped caller',
-      (tester) async {
-        final adapter = eventFormAdapter();
-        await openCreate(tester, adapter);
+    testWidgets('org field is not shown on create for org-scoped caller', (
+      tester,
+    ) async {
+      final adapter = eventFormAdapter();
+      await openCreate(tester, adapter);
 
-        // Present in create mode (always visible in form body).
-        expect(find.text('Organization'), findsWidgets);
+      // Create uses the effective organization from the sidebar; no org field.
+      expect(find.text('Organization'), findsNothing);
 
-        await tester.tap(find.text('Add More Details...'));
-        await tester.pumpAndSettle();
-        expect(find.text('Organization'), findsWidgets);
-
-        // Not selectable: tapping does not offer other organizations.
-        await tester.tap(find.text('Organization').first);
-        await tester.pumpAndSettle();
-        expect(find.text('Globex'), findsNothing);
-      },
-    );
+      await tester.tap(find.text('Add More Details...'));
+      await tester.pumpAndSettle();
+      expect(find.text('Organization'), findsNothing);
+    });
 
     testWidgets(
       'org dropdown is present and not selectable for org-scoped caller in edit',

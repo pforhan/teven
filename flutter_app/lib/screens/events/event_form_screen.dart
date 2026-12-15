@@ -16,6 +16,7 @@ import '../../models/organization.dart';
 import '../../models/permissions.dart';
 import '../../models/user.dart';
 import '../../providers/auth_controller.dart';
+import '../../providers/effective_organization_scope.dart';
 import '../../providers/organization_controller.dart';
 import '../../providers/organization_list.dart';
 import '../../providers/service_providers.dart';
@@ -103,13 +104,12 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     super.initState();
     _showMoreDetails = _isEdit;
     if (_isCreate) {
-      _orgSub = ref.listenManual(selectedOrganizationProvider, (prev, next) {
-        _handleShellOrgChange(next);
+      _orgSub = ref.listenManual(effectiveOrganizationProvider, (prev, next) {
+        _syncCreateOrganization();
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _handleShellOrgChange(ref.read(selectedOrganizationProvider));
-        unawaited(_loadOrganizationsIfNeeded());
+        _syncCreateOrganization();
       });
     } else {
       _loading = true;
@@ -176,17 +176,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     return '${_date.text}T$hh:$mm:$ss$offset';
   }
 
-  void _handleShellOrgChange(OrganizationResponse? org) {
+  /// Create uses the effective organization from the shell/sidebar.
+  ///
+  /// Superadmins must pick a specific organization before creating an event;
+  /// the "All Organizations" scope has no effective organization and the form
+  /// shows the organization-required gate. Non-superadmins always resolve to
+  /// their own organization.
+  void _syncCreateOrganization() {
     if (!_isCreate) return;
-    final canManageGlobal = _canManageGlobalEvents;
-    final userCtx = ref.read(userContextProvider);
-    if (org != null) {
-      _setOrgId(org.organizationId.toString());
-    } else if (canManageGlobal) {
-      _setOrgId('');
-    } else if (userCtx?.user.organization != null) {
-      _setOrgId(userCtx!.user.organization.organizationId.toString());
-    }
+    final effectiveOrg = ref.read(effectiveOrganizationProvider);
+    _setOrgId(effectiveOrg?.organizationId.toString() ?? '');
   }
 
   void _setOrgId(String id, {bool reload = true}) {
@@ -1055,8 +1054,10 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                     validator: Validators.requiredText,
                     onChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(height: 16),
-                  _buildOrganizationField(theme),
+                  if (_isEdit) ...[
+                    const SizedBox(height: 16),
+                    _buildOrganizationField(theme),
+                  ],
                   if (_isCreate && !_showMoreDetails) ...[
                     const SizedBox(height: 16),
                     Wrap(

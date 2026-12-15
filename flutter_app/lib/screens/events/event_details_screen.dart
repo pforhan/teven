@@ -13,7 +13,7 @@ import '../../models/customer.dart';
 import '../../models/event.dart';
 import '../../models/permissions.dart';
 import '../../providers/auth_controller.dart';
-import '../../providers/organization_controller.dart';
+import '../../providers/effective_organization_scope.dart';
 import '../../providers/service_providers.dart';
 import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
@@ -1015,11 +1015,11 @@ class _Sidebar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedOrganization = ref.watch(selectedOrganizationProvider);
+    final scope = ref.watch(effectiveOrganizationScopeProvider);
     final showOrganizationName =
-        selectedOrganization == null ||
-        selectedOrganization.organizationId !=
-            event.organization.organizationId;
+        scope.isSuperAdmin &&
+        (scope.isAllOrganizations ||
+            scope.organizationId != event.organization.organizationId);
 
     final availability = this.availability;
     return Column(
