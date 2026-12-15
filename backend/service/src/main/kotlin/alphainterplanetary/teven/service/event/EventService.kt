@@ -50,7 +50,7 @@ class EventService(
     val startsAt =
         parseInstant(requestWithOrgId.startsAt) ?: throw BadRequestException("Invalid event startsAt")
 
-    return eventDao.createEvent(requestWithOrgId, startsAt, timezone)
+    return eventDao.createEvent(requestWithOrgId, startsAt, timezone, authContext.userId)
   }
 
   suspend fun getEvents(
@@ -170,7 +170,7 @@ class EventService(
           else -> throw BadRequestException("Event startsAt and timezone must be sent together")
         }
 
-    return eventDao.updateEvent(eventId, requestWithOrgId, startsAt, timezone)
+    return eventDao.updateEvent(eventId, requestWithOrgId, startsAt, timezone, authContext.userId)
   }
 
   suspend fun deleteEvent(authContext: AuthContext, eventId: Int): Boolean {

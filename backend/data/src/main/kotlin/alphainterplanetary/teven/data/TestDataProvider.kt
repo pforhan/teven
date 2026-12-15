@@ -804,31 +804,37 @@ suspend fun populateTestData() {
       it[eventId] = scenarioTodayEventId
       it[userId] = scenarioManagerId
       it[availability] = "accepted"
+      it[invitingUserId] = scenarioManagerId
     }
     Rsvps.insert {
       it[eventId] = scenarioTodayEventId
       it[userId] = scenarioStaffId
       it[availability] = "tentative"
+      it[invitingUserId] = scenarioManagerId
     }
     Rsvps.insert {
       it[eventId] = scenarioTodayEventId
       it[userId] = scenarioDeactivatedStaffId
       it[availability] = "needs_action"
+      it[invitingUserId] = scenarioManagerId
     }
     Rsvps.insert {
       it[eventId] = scenarioUpcomingEventId
       it[userId] = scenarioStaffId
       it[availability] = "declined"
+      it[invitingUserId] = scenarioManagerId
     }
     Rsvps.insert {
       it[eventId] = scenarioUpcomingEventId
       it[userId] = scenarioManagerId
       it[availability] = "needs_action"
+      it[invitingUserId] = scenarioStaffId
     }
     Rsvps.insert {
       it[eventId] = scenarioDeactivatedCustomerEventId
       it[userId] = scenarioManagerId
       it[availability] = "accepted"
+      it[invitingUserId] = scenarioManagerId
     }
 
     // Calendar/RSVP-state seed data for the core demo orgs (Green Vistas,
@@ -837,82 +843,98 @@ suspend fun populateTestData() {
       it[eventId] = lawnMaintenanceEventId
       it[userId] = user1Id
       it[availability] = "accepted"
+      it[invitingUserId] = user1Id
     }
     Rsvps.insert {
       it[eventId] = lawnMaintenanceEventId
       it[userId] = user2Id
       it[availability] = "needs_action"
+      it[invitingUserId] = user1Id
     }
     Rsvps.insert {
       it[eventId] = hedgeTrimmingEventId
       it[userId] = user1Id
       it[availability] = "tentative"
+      it[invitingUserId] = user2Id
     }
     Rsvps.insert {
       it[eventId] = hedgeTrimmingEventId
       it[userId] = user2Id
       it[availability] = "accepted"
+      it[invitingUserId] = user2Id
     }
     Rsvps.insert {
       it[eventId] = fallCleanupEventId
       it[userId] = user1Id
       it[availability] = "accepted"
+      it[invitingUserId] = user2Id
     }
     Rsvps.insert {
       it[eventId] = fallCleanupEventId
       it[userId] = user2Id
       it[availability] = "declined"
+      it[invitingUserId] = user1Id
     }
     Rsvps.insert {
       it[eventId] = morningIrrigationEventId
       it[userId] = user2Id
       it[availability] = "needs_action"
+      it[invitingUserId] = user1Id
     }
     Rsvps.insert {
       it[eventId] = fenceRepairEventId
       it[userId] = user1Id
       it[availability] = "accepted"
+      it[invitingUserId] = user1Id
     }
     Rsvps.insert {
       it[eventId] = gutterCleaningEventId
       it[userId] = user2Id
       it[availability] = "tentative"
+      it[invitingUserId] = user1Id
     }
 
     Rsvps.insert {
       it[eventId] = plantingFlowersEventId
       it[userId] = user3Id
       it[availability] = "accepted"
+      it[invitingUserId] = user3Id
     }
     Rsvps.insert {
       it[eventId] = plantingFlowersEventId
       it[userId] = user4Id
       it[availability] = "needs_action"
+      it[invitingUserId] = user3Id
     }
     Rsvps.insert {
       it[eventId] = rooftopGardenEventId
       it[userId] = user3Id
       it[availability] = "declined"
+      it[invitingUserId] = user4Id
     }
     Rsvps.insert {
       it[eventId] = rooftopGardenEventId
       it[userId] = user4Id
       it[availability] = "accepted"
+      it[invitingUserId] = user4Id
     }
     Rsvps.insert {
       it[eventId] = soilDeliveryEventId
       it[userId] = user4Id
       it[availability] = "tentative"
+      it[invitingUserId] = user3Id
     }
     Rsvps.insert {
       it[eventId] = planterMaintenanceEventId
       it[userId] = user3Id
       it[availability] = "accepted"
+      it[invitingUserId] = user4Id
     }
     Rsvps.insert {
       it[eventId] = greenhouseRepottingEventId
       it[userId] = user4Id
       it[availability] = "needs_action"
+      it[invitingUserId] = user3Id
     }
 
     // Pagination-focused seed data: enough active rows in one org/scope to exceed

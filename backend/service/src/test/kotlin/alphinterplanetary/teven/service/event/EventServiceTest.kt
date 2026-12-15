@@ -69,7 +69,7 @@ class EventServiceTest {
 
   @Test
   fun `create event with an instant and a zone stores the instant and the zone`() = runBlocking {
-    coEvery { eventDao.createEvent(any(), any(), any()) } returns eventResponse()
+    coEvery { eventDao.createEvent(any(), any(), any(), any()) } returns eventResponse()
 
     val response =
         eventService.createEvent(
@@ -87,7 +87,7 @@ class EventServiceTest {
         )
 
     assertEquals("Europe/Berlin", response.timezone)
-    coVerify { eventDao.createEvent(any(), Instant.parse("2026-03-04T08:00:00Z"), "Europe/Berlin") }
+    coVerify { eventDao.createEvent(any(), Instant.parse("2026-03-04T08:00:00Z"), "Europe/Berlin", any()) }
   }
 
   @Test
@@ -399,7 +399,7 @@ class EventServiceTest {
   @Test
   fun `update event sends a new instant and zone together`() = runBlocking {
     coEvery { eventDao.getEventById(1) } returns eventResponse()
-    coEvery { eventDao.updateEvent(any(), any(), any(), any()) } returns eventResponse()
+    coEvery { eventDao.updateEvent(any(), any(), any(), any(), any()) } returns eventResponse()
 
     val updated =
         eventService.updateEvent(
@@ -413,7 +413,7 @@ class EventServiceTest {
         )
 
     assertEquals(1, updated?.eventId)
-    coVerify { eventDao.updateEvent(1, any(), Instant.parse("2026-03-04T10:00:00Z"), "America/New_York") }
+    coVerify { eventDao.updateEvent(1, any(), Instant.parse("2026-03-04T10:00:00Z"), "America/New_York", any()) }
   }
 
   @Test
@@ -470,7 +470,7 @@ class EventServiceTest {
     val lockedEvent = eventResponse().copy(
       openVisibility = false,
       openInvitation = false,
-      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "needs_action")),
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "needs_action", 1)),
     )
     coEvery { eventDao.getEventById(1) } returns lockedEvent
     val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
@@ -522,7 +522,7 @@ class EventServiceTest {
     )
     coEvery { eventDao.getEventById(1) } returns event
     coEvery { eventDao.rsvpToEvent(1, 2, "accepted") } returns event.copy(
-      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "accepted"))
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "accepted", 2))
     )
     val staff = AuthContext(
       userId = 2,
@@ -580,7 +580,7 @@ class EventServiceTest {
     )
     coEvery { eventDao.getEventById(1) } returns event
     coEvery { eventDao.rsvpToEvent(1, 2, "tentative") } returns event.copy(
-      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "tentative"))
+      rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "tentative", 2))
     )
     val staff = AuthContext(
       userId = 2,
@@ -768,7 +768,7 @@ class EventServiceTest {
 
     assertEquals(BadRequestException::class.java, exception?.javaClass)
     assertEquals("Invalid customer reference", exception?.message)
-    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any()) }
+    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any(), any()) }
   }
 
   @Test
@@ -801,7 +801,7 @@ class EventServiceTest {
 
     assertEquals(BadRequestException::class.java, exception?.javaClass)
     assertEquals("Invalid inventory reference", exception?.message)
-    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any()) }
+    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any(), any()) }
   }
 
 }

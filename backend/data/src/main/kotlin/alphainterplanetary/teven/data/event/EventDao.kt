@@ -24,6 +24,7 @@ import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -61,10 +62,12 @@ class EventDao {
               userId = rsvpRow[Rsvps.userId].value,
               displayName = userRow[Users.displayName],
               email = userRow[Users.email],
-              availability = rsvpRow[Rsvps.availability]
+              availability = rsvpRow[Rsvps.availability],
+              invitingUserId = rsvpRow[Rsvps.invitingUserId].value,
             )
           }
       }
+      .filterNot { it.availability == "needs_action" && it.invitingUserId == it.userId }
 
     val organization = Organizations.selectAll()
       .where { Organizations.id eq row[Events.organizationId] }
@@ -129,6 +132,7 @@ class EventDao {
     createEventRequest: CreateEventRequest,
     startsAt: Instant,
     timezone: String,
+    actorUserId: Int,
   ): EventResponse = dbQuery {
     val id = Events.insert {
       it[title] = createEventRequest.title
@@ -159,6 +163,7 @@ class EventDao {
         it[eventId] = id
         it[Rsvps.userId] = userId
         it[availability] = "needs_action"
+        it[invitingUserId] = actorUserId
       }
     }
 
@@ -258,6 +263,7 @@ class EventDao {
     updateEventRequest: alphainterplanetary.teven.api.model.event.UpdateEventRequest,
     startsAt: Instant,
     timezone: String,
+    actorUserId: Int,
   ): EventResponse? = dbQuery {
     val updated = Events.update({ Events.id eq eventId }) {
       it[Events.startsAt] = OffsetDateTime.ofInstant(startsAt, ZoneOffset.UTC)
@@ -301,12 +307,14 @@ class EventDao {
             if (existingRsvp != null) {
               Rsvps.update({ (Rsvps.eventId eq eventId) and (Rsvps.userId eq userId) }) {
                 it[Rsvps.availability] = "needs_action"
+                it[Rsvps.invitingUserId] = actorUserId
               }
             } else {
               Rsvps.insert {
                 it[Rsvps.eventId] = eventId
                 it[Rsvps.userId] = userId
                 it[Rsvps.availability] = "needs_action"
+                it[Rsvps.invitingUserId] = actorUserId
               }
             }
           }
@@ -331,16 +339,17 @@ class EventDao {
     val existingRsvp =
       Rsvps.selectAll().where { (Rsvps.eventId eq eventId) and (Rsvps.userId eq userId) }.singleOrNull()
     val changed = if (existingRsvp != null) {
-      // User already RSVP'd, update their availability
+      // User already RSVP'd; preserve invitingUserId (only roster edits change it).
       Rsvps.update({ (Rsvps.eventId eq eventId) and (Rsvps.userId eq userId) }) {
         it[Rsvps.availability] = availability
       } > 0
     } else {
-      // No existing RSVP, insert a new one
+      // No existing RSVP, insert a new one (self-invited/joined).
       Rsvps.insert {
         it[Rsvps.eventId] = eventId
         it[Rsvps.userId] = userId
         it[Rsvps.availability] = availability
+        it[Rsvps.invitingUserId] = userId
       }.resultedValues?.isNotEmpty() ?: false
     }
     if (!changed) return@dbQuery null
@@ -356,7 +365,11 @@ class EventDao {
 
   suspend fun getRequestedRsvpEventsForUser(userId: Int): List<EventResponse> = dbQuery {
     val eventIds = Rsvps.selectAll()
-      .where { (Rsvps.userId eq userId) and (Rsvps.availability eq "needs_action") }
+      .where {
+        (Rsvps.userId eq userId) and
+          (Rsvps.availability eq "needs_action") and
+          (Rsvps.invitingUserId neq Rsvps.userId)
+      }
       .map { it[Rsvps.eventId] }
 
     eventIds.mapNotNull { eventId ->

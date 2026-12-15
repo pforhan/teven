@@ -101,11 +101,13 @@ void main() {
     String displayName = 'Alice',
     String email = 'alice@example.com',
     String availability = 'accepted',
+    int invitingUserId = 99,
   }) => {
     'userId': userId,
     'displayName': displayName,
     'email': email,
     'availability': availability,
+    'invitingUserId': invitingUserId,
   };
 
   /// The adapter every test here uses.

@@ -109,6 +109,12 @@ abstract class EventInventoryItem with _$EventInventoryItem {
 ///
 /// Canonical wire values are iCalendar/PARTSTAT-aligned:
 /// `accepted`, `declined`, `tentative`, `needs_action`.
+///
+/// [invitingUserId] records who created the RSVP row. It is set when staff is
+/// invited via the event roster or when a user self-joins/responds, and it only
+/// changes when an organizer edits the event roster. A `needs_action` row where
+/// [invitingUserId] == [userId] is a cleared self-invite and is treated as a
+/// soft-deleted RSVP.
 @freezed
 abstract class RsvpStatus with _$RsvpStatus {
   const factory RsvpStatus({
@@ -116,10 +122,17 @@ abstract class RsvpStatus with _$RsvpStatus {
     required String displayName,
     @Default('') String email,
     @Default('') String availability,
+    required int invitingUserId,
   }) = _RsvpStatus;
+
+  const RsvpStatus._();
 
   factory RsvpStatus.fromJson(Map<String, dynamic> json) =>
       _$RsvpStatusFromJson(json);
+
+  /// A self-invite the user cleared; treated as no RSVP row in the UI.
+  bool get isClearedSelfInvite =>
+      availability == RsvpAvailability.needsAction && invitingUserId == userId;
 }
 
 /// Canonical RSVP availability values (PARTSTAT-aligned).

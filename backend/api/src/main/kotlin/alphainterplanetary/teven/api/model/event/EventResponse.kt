@@ -31,4 +31,5 @@ data class RsvpStatus(
   val displayName: String,
   val email: String,
   val availability: String, // accepted | declined | tentative | needs_action
+  val invitingUserId: Int,
 )
