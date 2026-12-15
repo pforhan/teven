@@ -8,6 +8,9 @@ import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.event.EventDao
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
+import alphainterplanetary.teven.data.customer.CustomerDao
+import alphainterplanetary.teven.data.inventory.InventoryDao
+import alphainterplanetary.teven.data.user.UserDao
 import alphainterplanetary.teven.service.organization.OrganizationService
 import java.time.Duration
 import java.time.Instant
@@ -19,6 +22,9 @@ import java.time.format.DateTimeParseException
 class EventService(
   private val eventDao: EventDao,
   private val organizationService: OrganizationService,
+  private val customerDao: CustomerDao,
+  private val inventoryDao: InventoryDao,
+  private val userDao: UserDao,
 ) {
   suspend fun createEvent(
     authContext: AuthContext,
@@ -35,6 +41,10 @@ class EventService(
     }
 
     val requestWithOrgId = createEventRequest.copy(organizationId = organizationIdToUse)
+
+    validateCustomerReference(requestWithOrgId.customerId, organizationIdToUse)
+    validateInventoryReferences(requestWithOrgId.inventoryItems.map { it.inventoryId }, organizationIdToUse)
+    validateStaffReferences(requestWithOrgId.staffInvites.specificStaffIds, organizationIdToUse)
 
     val timezone = resolveZone(requestWithOrgId.timezone)
     val startsAt =
@@ -62,6 +72,10 @@ class EventService(
     } else {
       authContext.organizationId
     }
+
+    validateCustomerFilter(authContext, customerId, organizationIdToUse)
+    validateInventoryFilter(authContext, inventoryId, organizationIdToUse)
+
     val zone = resolveZone(timezone ?: defaultZone(organizationIdToUse ?: authContext.organizationId, authContext))
     val startInstant =
         startDate?.let { LocalDate.parse(it).atStartOfDay(ZoneId.of(zone)).toInstant() }
@@ -115,6 +129,30 @@ class EventService(
           }
           updateEventRequest.copy(organizationId = event.organization.organizationId)
         }
+
+    val targetOrgId = requestWithOrgId.organizationId ?: event.organization.organizationId
+
+    val requestedCustomerId = updateEventRequest.customerId
+    if (requestedCustomerId != null) {
+      validateCustomerReference(requestedCustomerId, targetOrgId)
+    } else if (targetOrgId != event.organization.organizationId) {
+      event.customer?.let { validateCustomerReference(it.customerId, targetOrgId) }
+    }
+
+    val requestedInventoryItems = updateEventRequest.inventoryItems
+    if (requestedInventoryItems != null) {
+      validateInventoryReferences(requestedInventoryItems.map { it.inventoryId }, targetOrgId)
+    } else if (targetOrgId != event.organization.organizationId) {
+      validateInventoryReferences(event.inventoryItems.map { it.inventoryId }, targetOrgId)
+    }
+
+    val requestedStaffIds = updateEventRequest.staffInvites?.specificStaffIds
+    if (requestedStaffIds != null) {
+      validateStaffReferences(requestedStaffIds, targetOrgId)
+    } else if (targetOrgId != event.organization.organizationId) {
+      val invitedUserIds = event.rsvps.map { it.userId }
+      validateStaffReferences(invitedUserIds, targetOrgId)
+    }
 
     val updateStartsAt = updateEventRequest.startsAt
     val updateTimezone = updateEventRequest.timezone
@@ -218,6 +256,75 @@ class EventService(
   }
 
 
+
+  private suspend fun validateCustomerFilter(
+    authContext: AuthContext,
+    customerId: Int?,
+    organizationIdToUse: Int?,
+  ) {
+    if (customerId == null) return
+    val customer = customerDao.getCustomerById(customerId, includeDeactivated = true)
+      ?: throw BadRequestException("Invalid customer filter")
+    val sameOrg = customer.organization.organizationId == authContext.organizationId
+    val canAccessAnyOrg = authContext.hasPermission(Permission.VIEW_EVENTS_GLOBAL)
+    if (!canAccessAnyOrg && !sameOrg) {
+      throw BadRequestException("Invalid customer filter")
+    }
+    if (organizationIdToUse != null && customer.organization.organizationId != organizationIdToUse) {
+      throw BadRequestException("Invalid customer filter")
+    }
+  }
+
+  private suspend fun validateInventoryFilter(
+    authContext: AuthContext,
+    inventoryId: Int?,
+    organizationIdToUse: Int?,
+  ) {
+    if (inventoryId == null) return
+    val item = inventoryDao.getInventoryItemById(inventoryId)
+      ?: throw BadRequestException("Invalid inventory filter")
+    val sameOrg = item.organization.organizationId == authContext.organizationId
+    val canAccessAnyOrg = authContext.hasPermission(Permission.VIEW_EVENTS_GLOBAL)
+    if (!canAccessAnyOrg && !sameOrg) {
+      throw BadRequestException("Invalid inventory filter")
+    }
+    if (organizationIdToUse != null && item.organization.organizationId != organizationIdToUse) {
+      throw BadRequestException("Invalid inventory filter")
+    }
+  }
+
+  private suspend fun validateCustomerReference(customerId: Int?, organizationId: Int) {
+    if (customerId == null) return
+    val customer = customerDao.getCustomerById(customerId, includeDeactivated = false)
+      ?: throw BadRequestException("Invalid customer reference")
+    if (customer.organization.organizationId != organizationId) {
+      throw BadRequestException("Invalid customer reference")
+    }
+  }
+
+  private suspend fun validateInventoryReferences(inventoryIds: List<Int>, organizationId: Int) {
+    if (inventoryIds.isEmpty()) return
+    val seen = mutableSetOf<Int>()
+    for (inventoryId in inventoryIds) {
+      if (!seen.add(inventoryId)) continue
+      val item = inventoryDao.getInventoryItemById(inventoryId)
+        ?: throw BadRequestException("Invalid inventory reference")
+      if (item.organization.organizationId != organizationId) {
+        throw BadRequestException("Invalid inventory reference")
+      }
+    }
+  }
+
+  private suspend fun validateStaffReferences(userIds: List<Int>?, organizationId: Int) {
+    val ids = userIds ?: return
+    if (ids.isEmpty()) return
+    val orgUsers = userDao.getUsersByOrganization(organizationId, includeDeactivated = false)
+    val orgUserIds = orgUsers.map { it.userId }.toSet()
+    val invalid = ids.filterNot { it in orgUserIds }
+    if (invalid.isNotEmpty()) {
+      throw BadRequestException("Invalid staff reference")
+    }
+  }
 
   private fun resolveZone(timezone: String?): String {
     val zone = timezone ?: DEFAULT_TIME_ZONE

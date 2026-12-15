@@ -1,16 +1,22 @@
 package alphainterplanetary.teven.service.event
 
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
+import alphainterplanetary.teven.api.model.customer.CustomerResponse
 import alphainterplanetary.teven.api.model.event.CreateEventRequest
+import alphainterplanetary.teven.api.model.event.EventInventoryItem
 import alphainterplanetary.teven.api.model.event.EventResponse
 import alphainterplanetary.teven.api.model.event.RsvpStatus
 import alphainterplanetary.teven.api.model.event.StaffInviteDetails
 import alphainterplanetary.teven.api.model.event.UpdateEventRequest
+import alphainterplanetary.teven.api.model.inventory.InventoryItemResponse
 import alphainterplanetary.teven.api.model.organization.OrganizationResponse
 import alphainterplanetary.teven.core.BadRequestException
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.Permission
+import alphainterplanetary.teven.data.customer.CustomerDao
 import alphainterplanetary.teven.data.event.EventDao
+import alphainterplanetary.teven.data.inventory.InventoryDao
+import alphainterplanetary.teven.data.user.UserDao
 import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,7 +32,10 @@ class EventServiceTest {
 
   private val eventDao: EventDao = mockk()
   private val organizationService: OrganizationService = mockk()
-  private val eventService = EventService(eventDao, organizationService)
+  private val customerDao: CustomerDao = mockk()
+  private val inventoryDao: InventoryDao = mockk()
+  private val userDao: UserDao = mockk()
+  private val eventService = EventService(eventDao, organizationService, customerDao, inventoryDao, userDao)
 
   private val authContext =
       AuthContext(userId = 1, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_GLOBAL))
@@ -341,6 +350,16 @@ class EventServiceTest {
 
   @Test
   fun `get events passes inventory filter through`() = runBlocking {
+    val item = InventoryItemResponse(
+      inventoryId = 42,
+      name = "Tent",
+      description = "",
+      quantity = 1,
+      organization = OrganizationResponse(1, "Acme", "contact@example.com", "Europe/Berlin"),
+      events = emptyList(),
+      eventCount = 0,
+    )
+    coEvery { inventoryDao.getInventoryItemById(42) } returns item
     coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
         PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
 
@@ -615,6 +634,174 @@ class EventServiceTest {
         visibilityManagedOrganizationId = 1,
       )
     }
+  }
+
+  @Test
+  fun `get events rejects customer filter from another organization`() = runBlocking {
+    val orgScoped = AuthContext(
+      userId = 2,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION),
+    )
+    val otherOrgCustomer = CustomerResponse(
+      customerId = 99,
+      name = "Other",
+      phone = "",
+      address = "",
+      latitude = null,
+      longitude = null,
+      formattedAddress = null,
+      notes = "",
+      deletedAt = null,
+      organization = OrganizationResponse(2, "Other Org", "", "UTC"),
+    )
+    coEvery { customerDao.getCustomerById(99, includeDeactivated = true) } returns otherOrgCustomer
+
+    val exception = runCatching {
+      eventService.getEvents(
+        authContext = orgScoped,
+        startDate = null,
+        endDate = null,
+        search = null,
+        limit = null,
+        offset = null,
+        sortBy = null,
+        sortOrder = "asc",
+        organizationId = null,
+        timezone = "UTC",
+        customerId = 99,
+      )
+    }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("Invalid customer filter", exception?.message)
+    coVerify(exactly = 0) { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+  }
+
+  @Test
+  fun `get events allows global viewer to filter by customer in selected organization`() = runBlocking {
+    val globalViewer = AuthContext(
+      userId = 1,
+      organizationId = 1,
+      permissions = setOf(Permission.VIEW_EVENTS_GLOBAL),
+    )
+    val customer = CustomerResponse(
+      customerId = 5,
+      name = "Acme Customer",
+      phone = "",
+      address = "",
+      latitude = null,
+      longitude = null,
+      formattedAddress = null,
+      notes = "",
+      deletedAt = null,
+      organization = OrganizationResponse(2, "Org 2", "", "UTC"),
+    )
+    coEvery { customerDao.getCustomerById(5, includeDeactivated = true) } returns customer
+    coEvery { eventDao.getEvents(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+      PaginatedResponse(items = emptyList(), total = 0, offset = 0, limit = 0)
+
+    eventService.getEvents(
+      authContext = globalViewer,
+      startDate = null,
+      endDate = null,
+      search = null,
+      limit = null,
+      offset = null,
+      sortBy = null,
+      sortOrder = "asc",
+      organizationId = 2,
+      timezone = "UTC",
+      customerId = 5,
+    )
+
+    coVerify {
+      eventDao.getEvents(
+        organizationId = 2,
+        customerId = 5,
+        inventoryId = null,
+        startInstant = null,
+        endExclusiveInstant = null,
+        search = null,
+        limit = null,
+        offset = null,
+        sortBy = null,
+        sortOrder = "asc",
+        visibilityUserId = 1,
+        visibilityRestrictToOpenOrRsvp = true,
+        visibilityManagedOrganizationId = null,
+      )
+    }
+  }
+
+  @Test
+  fun `create event rejects customer from another organization`() = runBlocking {
+    val otherOrgCustomer = CustomerResponse(
+      customerId = 9,
+      name = "Other",
+      phone = "",
+      address = "",
+      latitude = null,
+      longitude = null,
+      formattedAddress = null,
+      notes = "",
+      deletedAt = null,
+      organization = OrganizationResponse(2, "Other Org", "", "UTC"),
+    )
+    coEvery { customerDao.getCustomerById(9, includeDeactivated = false) } returns otherOrgCustomer
+
+    val exception = runCatching {
+      eventService.createEvent(
+        authContext = authContext,
+        createEventRequest = CreateEventRequest(
+          title = "Launch",
+          durationMinutes = 60,
+          inventoryItems = emptyList(),
+          staffInvites = StaffInviteDetails(numberOfStaffNeeded = 2),
+          organizationId = 1,
+          startsAt = "2026-03-04T08:00:00Z",
+          timezone = "Europe/Berlin",
+          customerId = 9,
+        ),
+      )
+    }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("Invalid customer reference", exception?.message)
+    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any()) }
+  }
+
+  @Test
+  fun `create event rejects inventory from another organization`() = runBlocking {
+    val otherOrgItem = InventoryItemResponse(
+      inventoryId = 7,
+      name = "Tent",
+      description = "",
+      quantity = 1,
+      organization = OrganizationResponse(2, "Other Org", "", "UTC"),
+      events = emptyList(),
+      eventCount = 0,
+    )
+    coEvery { inventoryDao.getInventoryItemById(7) } returns otherOrgItem
+
+    val exception = runCatching {
+      eventService.createEvent(
+        authContext = authContext,
+        createEventRequest = CreateEventRequest(
+          title = "Launch",
+          durationMinutes = 60,
+          inventoryItems = listOf(EventInventoryItem(inventoryId = 7, itemName = "Tent", quantity = 1)),
+          staffInvites = StaffInviteDetails(numberOfStaffNeeded = 2),
+          organizationId = 1,
+          startsAt = "2026-03-04T08:00:00Z",
+          timezone = "Europe/Berlin",
+        ),
+      )
+    }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("Invalid inventory reference", exception?.message)
+    coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any()) }
   }
 
 }
