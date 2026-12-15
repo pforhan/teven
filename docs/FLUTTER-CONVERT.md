@@ -556,7 +556,9 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   **Implemented.** Calendar event pills now derive color/icon from the signed-in user's RSVP status and staffing state (past uses a muted version of the future status color but keeps the RSVP status icon; accepted green/check; tentative primary/help; declined muted/cancel; needs-action/open-joinable orange/mail; not-invited muted when not joinable; needs-staffing + can-RSVP highlighted amber/! for not-yet-committed users). Tooltip text includes status ("Open invitation — you can join" for joinable no-RSVP rows) and "Needs staff" when applicable. Updated calendar tests and regenerated the June 2025 month-grid golden to reflect the new mapping.
 
-- [ ] **10.65** **Clarify RSVP/status messaging for users with no RSVP row (including organizers) and simplify past-event messaging.** "You are not invited" is misleading for organizers/managers who can edit the event or add themselves but are not attending. Prefer neutral, action-appropriate wording such as "Not going" / "Did not RSVP" / "Not on roster" (decide final copy), and avoid implying the user cannot participate when they can. For past events, keep logic and messaging simple and consistent for all users (status-focused; no organizer-specific call to action).
+- [x] **10.65** **Clarify RSVP/status messaging for users with no RSVP row (including organizers) and simplify past-event messaging.** "You are not invited" is misleading for organizers/managers who can edit the event or add themselves but are not attending. Prefer neutral, action-appropriate wording such as "Not going" / "Did not RSVP" / "Not on roster" (decide final copy), and avoid implying the user cannot participate when they can. For past events, keep logic and messaging simple and consistent for all users (status-focused; no organizer-specific call to action).
+
+  **Implemented.** Calendar tooltip messaging now uses neutral no-RSVP-row copy: past = "No RSVP"; future joinable open-invitation = "Open invitation — you can RSVP"; future joinable manager/rowless case = "No RSVP — you can RSVP"; future not joinable = "No RSVP". Past-event labels are simplified/status-focused for all users ("Accepted/Maybe/Declined/No response/No RSVP"); no organizer-specific past call to action.
 
 - [x] **10.59** Calendar view: always show time, ellipsizing event name as needed.  Consider right-aligning time.
 - [x] **10.60** ability to modify (or jump to a dialog to modify) roster, visibility, open invitation from view event screen.
@@ -596,6 +598,7 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
 - [ ] **10.66** Improve visibility of responses on events on event detail -- they all look disabled even though they are clickable
 - [ ] **10.67** Bug: organization field shows on create event for non-superadmins.  It's also hardcoded to the teven organization (presumably the first in the DB).  Unclear why we have this field in create; superadmins have to pick an organization before creating an event; it has a tiny bit of utility in that it can be used to reassign an event when editing but this is a vanishingly small scenario.  Let's preserve that for edit but remove the field on create.  should pull the selected organization from the sidebar. 
+- [ ] **10.68** Like the pending RSVP section on event calendar, add an Upcoming Open Events section for any open invitation events in the next 2 weeks.  If wide enough, make two columns of the sections; as the screen narrows stack them with upcoming below pending.
 ---
 
 ## Phase 11 — Native packaging (deferred, not required for cutover)

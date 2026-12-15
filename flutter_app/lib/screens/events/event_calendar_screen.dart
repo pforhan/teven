@@ -912,11 +912,16 @@ class _EventPill extends StatelessWidget {
 
     final time = event.timeIn(readerZone);
     final statusLabel = switch (myAvailability) {
-      RsvpAvailability.accepted => 'You are going',
-      RsvpAvailability.tentative => 'You responded maybe',
-      RsvpAvailability.declined => 'You declined',
-      RsvpAvailability.needsAction => 'Your response is needed',
-      _ => canRsvpTo ? 'Open invitation — you can join' : 'You are not invited',
+      RsvpAvailability.accepted => isPast ? 'Accepted' : 'You are going',
+      RsvpAvailability.tentative => isPast ? 'Maybe' : 'You responded maybe',
+      RsvpAvailability.declined => isPast ? 'Declined' : 'You declined',
+      RsvpAvailability.needsAction =>
+        isPast ? 'No response' : 'Response needed',
+      _ when isPast => 'No RSVP',
+      _ when canRsvpTo && event.openInvitation =>
+        'Open invitation — you can RSVP',
+      _ when canRsvpTo => 'No RSVP — you can RSVP',
+      _ => 'No RSVP',
     };
     final label =
         '${event.title} $time • $statusLabel'

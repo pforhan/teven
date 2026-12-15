@@ -397,6 +397,14 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Tooltip &&
+              '${w.message}'.contains('Open invitation — you can RSVP'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('an accepted RSVP is green with a check icon', (tester) async {
@@ -530,6 +538,80 @@ void main() {
           matching: find.byIcon(Icons.check_circle),
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('a past event with no RSVP row shows neutral No RSVP tooltip', (
+      tester,
+    ) async {
+      final now = DateTime.now().toUtc();
+      final past = now.day > 2
+          ? DateTime.utc(now.year, now.month, now.day - 2, 11, 0)
+          : DateTime.utc(now.year, now.month, now.day, 0, 0);
+      final adapter = calendarAdapter(
+        permissions: const [viewEvents, manageEvents, 'ASSIGN_TO_EVENTS_SELF'],
+        events: [
+          eventJson(
+            id: 19,
+            title: 'Past open event',
+            date: formatLocalDate(past),
+            startsAt:
+                '${formatLocalDate(past)}T${past.hour.toString().padLeft(2, '0')}:00:00Z',
+            durationMinutes: 1,
+            openInvitation: true,
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && '${w.message}'.contains('No RSVP'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && '${w.message}'.contains('can RSVP'),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a past event with no RSVP row shows neutral No RSVP tooltip', (
+      tester,
+    ) async {
+      final now = DateTime.now().toUtc();
+      final past = now.day > 2
+          ? DateTime.utc(now.year, now.month, now.day - 2, 11, 0)
+          : DateTime.utc(now.year, now.month, now.day, 0, 0);
+      final adapter = calendarAdapter(
+        permissions: const [viewEvents, manageEvents, 'ASSIGN_TO_EVENTS_SELF'],
+        events: [
+          eventJson(
+            id: 19,
+            title: 'Past open event',
+            date: formatLocalDate(past),
+            startsAt:
+                '${formatLocalDate(past)}T${past.hour.toString().padLeft(2, '0')}:00:00Z',
+            durationMinutes: 1,
+            openInvitation: true,
+          ),
+        ],
+      );
+      await openCalendar(tester, adapter);
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && '${w.message}'.contains('No RSVP'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && '${w.message}'.contains('can RSVP'),
+        ),
+        findsNothing,
       );
     });
 

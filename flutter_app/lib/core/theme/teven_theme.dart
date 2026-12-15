@@ -64,6 +64,7 @@ abstract final class TevenTheme {
   // Calendar event-pill colors (aliases keep calendar styling in one place).
   static const Color calendarSignedUp = success;
   static const Color calendarTentative = primary;
+
   /// The unresolved "needs action" RSVP pill in the calendar.
   static const Color calendarNeedsResponse = Color(0xFFFFA500);
 
