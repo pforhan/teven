@@ -21,9 +21,9 @@ import '../../routing/app_router.dart';
 import '../../widgets/create_event_button.dart';
 import '../../widgets/error_display.dart';
 import '../../widgets/event_calendar_controls.dart';
+import '../../widgets/event_top_sections.dart';
 import '../../widgets/event_view_switcher.dart';
 import '../../widgets/list_screen_header.dart';
-import '../../widgets/rsvp_widget.dart';
 
 /// The month grid
 ///
@@ -207,7 +207,11 @@ class _EventCalendarScreenState extends ConsumerState<EventCalendarScreen> {
             //
             // **It renders nothing at all** when there is nothing pending, so it
             // costs the calendar's layout nothing in the common case.
-            const RsvpWidget(),
+            //
+            // Alongside it sits the upcoming-open-events section; the wrapper
+            // puts them in two columns when wide enough and stacks them with
+            // upcoming below pending on narrower screens.
+            const EventTopSections(),
             const SizedBox(height: 16),
             EventCalendarControls(
               view: EventCalendarView.month,

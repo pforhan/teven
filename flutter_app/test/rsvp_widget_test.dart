@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teven_app/models/event.dart';
+import 'package:teven_app/widgets/event_top_sections.dart';
 import 'package:teven_app/widgets/rsvp_widget.dart';
 
 import 'support/auth_harness.dart';
@@ -81,7 +82,8 @@ void main() {
     ) async {
       await pumpApp(tester, token: 'token', adapter: rsvpAdapter());
 
-      expect(find.byType(RsvpWidget), findsOneWidget);
+      expect(find.byType(EventTopSections), findsOneWidget);
+      expect(find.byType(RsvpWidget), findsNothing);
       expect(find.text('You have pending RSVP requests'), findsNothing);
     });
 

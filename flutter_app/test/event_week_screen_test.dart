@@ -130,7 +130,11 @@ void main() {
         prefs: {'timeZoneOverride': 'America/New_York'},
       );
 
-      final req = getRequests(adapter).last;
+      final req = getRequests(adapter).firstWhere(
+        (r) =>
+            r.queryParameters['startDate'] == '2026-03-10' &&
+            r.queryParameters['endDate'] == '2026-03-16',
+      );
       expect(req.queryParameters['startDate'], '2026-03-10');
       expect(req.queryParameters['endDate'], '2026-03-16');
       expect(req.queryParameters['timezone'], 'America/New_York');

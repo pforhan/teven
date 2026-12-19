@@ -13,9 +13,9 @@ import '../../routing/app_router.dart';
 import '../../widgets/create_event_button.dart';
 import '../../widgets/event_calendar_controls.dart';
 import '../../widgets/event_timeline_grid.dart';
+import '../../widgets/event_top_sections.dart';
 import '../../widgets/event_view_switcher.dart';
 import '../../widgets/list_screen_header.dart';
-import '../../widgets/rsvp_widget.dart';
 
 /// A 7-day week calendar with events placed proportionally to their time of day.
 ///
@@ -136,7 +136,7 @@ class _EventWeekScreenState extends ConsumerState<EventWeekScreen> {
               action: CreateEventButton(),
             ),
             const SizedBox(height: 16),
-            const RsvpWidget(),
+            const EventTopSections(),
             const SizedBox(height: 16),
             EventCalendarControls(
               view: EventCalendarView.week,

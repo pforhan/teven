@@ -100,7 +100,7 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
               const SizedBox(height: 8),
               for (var i = 0; i < events.length; i++) ...[
                 if (i > 0) const Divider(height: 24),
-                _RsvpRow(
+                RsvpEventRow(
                   event: events[i],
                   readerZone: readerZone,
                   enabled:
@@ -151,6 +151,9 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
       // know which month the calendar is showing, and the calendar builds its
       // own query from its own state.
       ref.invalidate(calendarEventsProvider);
+      // Keep the requested list in step too, so the surrounding layout knows
+      // when the last pending request has been answered.
+      ref.invalidate(requestedRsvpsProvider);
       _showSnackBar('RSVP updated to ${_rsvpLabel(availability)}.');
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -179,9 +182,13 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
   };
 }
 
-/// One event's row: what it is, and the two answers.
-class _RsvpRow extends StatelessWidget {
-  const _RsvpRow({
+/// One event's row: what it is, and the RSVP answers.
+///
+/// Shared by the pending-RSVP card and the upcoming-open-events card so the two
+/// event sections present the same row shape and controls.
+class RsvpEventRow extends StatelessWidget {
+  const RsvpEventRow({
+    super.key,
     required this.event,
     required this.readerZone,
     required this.enabled,

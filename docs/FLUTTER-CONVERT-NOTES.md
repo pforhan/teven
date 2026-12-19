@@ -4452,3 +4452,19 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 `flutter_app/lib/screens/events/event_details_screen.dart` gives the event-details "Your Availability" card a small prominence cue when the user can RSVP but has not answered yet: a subtle primary border and a short prompt ("Let the organizer know if you can make it."). List-based usages keep their existing layout.
 
 **Verified:** `./teven verify`.
+
+---
+
+### 2026-12-19 — 10.68: upcoming open events section and two-column event top sections
+
+**Implemented task 10.68.** Added an upcoming-open-events section alongside the pending-RSVP section on the calendar and week screens.
+
+**Flutter.** New `UpcomingOpenEventsWidget` queries `GET /api/events` for the reader's organization over today through today+13 (14 calendar days inclusive) and filters to open-invitation events in the reader's zone that have not ended and that the user has not already answered (a cleared self-invite counts as unanswered). Rows reuse the extracted `RsvpEventRow` / `RsvpButtons`, post answers in place, drop the row on success, keep it with an error snackbar on failure, and invalidate `calendarEventsProvider`. `RsvpWidget` now also invalidates `requestedRsvpsProvider` when a pending request is answered, so the layout updates as pending items clear.
+
+`EventTopSections` composes the two sections: when both have content and available width is at least 760px they sit in two equal columns; narrower screens stack them with upcoming below pending; when only one has content it takes the full width; when both are empty the wrapper collapses to nothing. Mounted on both `EventCalendarScreen` and `EventWeekScreen`.
+
+**Tests.** Added `upcoming_open_events_widget_test.dart` covering filtering (open flag, date bounds, ended/answered/pending exclusions, query parameters), empty rendering, successful and failed RSVP answers, wide two-column vs narrow stacked layout, and week-view mounting. Updated `rsvp_widget_test.dart` for the composed wrapper and `event_week_screen_test.dart` for the extra events request. Also removed unused test imports/helpers and formatted the two test files touched by the previous controls commit so the repo format check is clean.
+
+**Verified:** `dart format --output=none --set-exit-if-changed .` passes; `flutter analyze` reports only the pre-existing `package:flutter/material.dart` deprecation infos (no warnings/errors); targeted tests (`upcoming_open_events_widget_test.dart`, `rsvp_widget_test.dart`, `event_week_screen_test.dart`, `event_calendar_screen_test.dart`) pass. Full `flutter test` passes except the pre-existing stale `calendar_month_grid_june_2025.png` golden (its committed image still shows the old expanded search field, while current controls start with search collapsed).
+
+**Files changed (primary):** `flutter_app/lib/widgets/upcoming_open_events_widget.dart`, `flutter_app/lib/widgets/event_top_sections.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/screens/events/event_week_screen.dart`, `flutter_app/test/upcoming_open_events_widget_test.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_week_screen_test.dart`, `flutter_app/test/event_day_screen_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `docs/FLUTTER-CONVERT.md`.

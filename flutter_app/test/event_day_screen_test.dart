@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teven_app/routing/app_router.dart';
-import 'package:teven_app/widgets/create_event_button.dart';
 
 import 'support/auth_harness.dart';
 import 'support/stub_adapter.dart';

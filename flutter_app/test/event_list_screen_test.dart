@@ -9,7 +9,6 @@ import 'package:teven_app/core/util/local_date.dart';
 import 'package:teven_app/models/event.dart';
 import 'package:teven_app/routing/app_router.dart';
 import 'package:teven_app/screens/events/event_list_screen.dart';
-import 'package:teven_app/widgets/debounced_search_field.dart';
 
 import 'support/auth_harness.dart';
 import 'support/stub_adapter.dart';
@@ -220,48 +219,6 @@ void main() {
       )
       .first;
 
-  /// The calendar day after today, for the start-date tests.
-  ///
-  /// Built from the year/month/day fields rather than by adding a `Duration` to
-  /// a `DateTime`: duration arithmetic is absolute time, so adding a day across
-  /// a daylight-saving transition lands at 23:00 of the *same* day, which would
-  /// make the start-date filter pick today under the name of tomorrow.
-  DateTime dayAfterToday() {
-    final now = DateTime.now().toUtc();
-    return DateTime(now.year, now.month, now.day + 1);
-  }
-
-  /// Opens the start-date [DateField]'s picker and chooses [target].
-  ///
-  /// Driven through the real Material picker rather than by writing the
-  /// controller, because the thing under test is that a *picked* date reaches the
-  /// query — setting the text directly would pass on a screen whose `onChanged`
-  /// was never wired.
-  Future<void> pickStartDate(WidgetTester tester, DateTime target) async {
-    await tester.tap(find.byType(TextFormField).first);
-    await tester.pumpAndSettle();
-    final now = DateTime.now().toUtc();
-    final initial = DateTime(now.year, now.month, now.day);
-    final targetDay = DateTime(target.year, target.month, target.day);
-    var cursor = DateTime(initial.year, initial.month);
-    final targetMonth = DateTime(targetDay.year, targetDay.month);
-    while (cursor.isBefore(targetMonth)) {
-      await tester.tap(find.byTooltip('Next month'));
-      await tester.pumpAndSettle();
-      cursor = DateTime(cursor.year, cursor.month + 1);
-    }
-    while (cursor.isAfter(targetMonth)) {
-      await tester.tap(find.byTooltip('Previous month'));
-      await tester.pumpAndSettle();
-      cursor = DateTime(cursor.year, cursor.month - 1);
-    }
-    await tester.tap(find.text('${target.day}').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'OK'));
-    await tester.pumpAndSettle();
-    await settleRequests(tester);
-  }
-
   /// Reveals the first row's actions.
   ///
   /// **Needed on web and harmless on the VM, which is why it is unconditional.**
@@ -373,9 +330,7 @@ void main() {
       final request = getRequests(adapter).last;
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final end = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 13),
-      );
+      final end = formatLocalDate(DateTime(now.year, now.month, now.day + 13));
       expect(request.queryParameters['startDate'], today);
       expect(request.queryParameters['endDate'], end);
     });
@@ -393,9 +348,13 @@ void main() {
       expect(requests.length, before + 1);
       expect(requests.last.queryParameters['offset'], 0);
       final now = DateTime.now().toUtc();
-      final expected = formatLocalDate(DateTime(now.year, now.month, now.day + 14));
+      final expected = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 14),
+      );
       expect(requests.last.queryParameters['startDate'], expected);
-      final expectedEnd = formatLocalDate(DateTime(now.year, now.month, now.day + 27));
+      final expectedEnd = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 27),
+      );
       expect(requests.last.queryParameters['endDate'], expectedEnd);
     });
 
@@ -404,7 +363,6 @@ void main() {
       await openList(tester, adapter);
 
       // Move the range off default first, or "Today" is a no-op.
-      final tomorrow = dayAfterToday();
       await tester.tap(find.byTooltip('Next 14 days'));
       await tester.pumpAndSettle();
       await settleRequests(tester);
@@ -418,9 +376,7 @@ void main() {
       expect(requests.length, greaterThan(before));
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final end = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 13),
-      );
+      final end = formatLocalDate(DateTime(now.year, now.month, now.day + 13));
       expect(requests.last.queryParameters['startDate'], today);
       expect(requests.last.queryParameters['endDate'], end);
     });
@@ -815,9 +771,7 @@ void main() {
       final uri = Uri.parse(currentLocation(container));
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final end = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 13),
-      );
+      final end = formatLocalDate(DateTime(now.year, now.month, now.day + 13));
       expect(uri.path, AppRoutes.eventList);
       expect(uri.queryParameters['startDate'], today);
       expect(uri.queryParameters['endDate'], end);
@@ -911,37 +865,36 @@ void main() {
       expect(uri.queryParameters['inventoryId'], '9');
     });
 
-    testWidgets(
-      'previous 14 days shifts the range back by 14 days',
-      (tester) async {
-        final adapter = eventAdapter();
-        final container = await pumpApp(
-          tester,
-          token: 'token',
-          width: desktopWidth,
-          prefs: const {},
-          adapter: adapter,
-        );
-        await goTo(
-          tester,
-          container,
-          '/events/list?startDate=2026-10-15&endDate=2026-10-28&sortBy=startsAt&sortOrder=asc',
-        );
-        final before = getRequests(adapter).length;
+    testWidgets('previous 14 days shifts the range back by 14 days', (
+      tester,
+    ) async {
+      final adapter = eventAdapter();
+      final container = await pumpApp(
+        tester,
+        token: 'token',
+        width: desktopWidth,
+        prefs: const {},
+        adapter: adapter,
+      );
+      await goTo(
+        tester,
+        container,
+        '/events/list?startDate=2026-10-15&endDate=2026-10-28&sortBy=startsAt&sortOrder=asc',
+      );
+      final before = getRequests(adapter).length;
 
-        await tester.tap(find.byTooltip('Previous 14 days'));
-        await tester.pumpAndSettle();
-        await settleRequests(tester);
+      await tester.tap(find.byTooltip('Previous 14 days'));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
 
-        final requests = getRequests(adapter);
-        expect(requests.length, before + 1);
-        expect(requests.last.queryParameters['startDate'], '2026-10-01');
-        expect(requests.last.queryParameters['endDate'], '2026-10-14');
-        final uri = Uri.parse(currentLocation(container));
-        expect(uri.queryParameters['startDate'], '2026-10-01');
-        expect(uri.queryParameters['endDate'], '2026-10-14');
-      },
-    );
+      final requests = getRequests(adapter);
+      expect(requests.length, before + 1);
+      expect(requests.last.queryParameters['startDate'], '2026-10-01');
+      expect(requests.last.queryParameters['endDate'], '2026-10-14');
+      final uri = Uri.parse(currentLocation(container));
+      expect(uri.queryParameters['startDate'], '2026-10-01');
+      expect(uri.queryParameters['endDate'], '2026-10-14');
+    });
 
     testWidgets('next 14 days shifts the range forward by 14 days', (
       tester,
