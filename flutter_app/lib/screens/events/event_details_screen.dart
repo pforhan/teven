@@ -50,6 +50,7 @@ class EventDetailsScreen extends ConsumerStatefulWidget {
     super.key,
     required this.eventId,
     this.backToDay,
+    this.backToWeek,
     this.initialEvent,
   });
 
@@ -58,6 +59,9 @@ class EventDetailsScreen extends ConsumerStatefulWidget {
   /// When set to a `yyyy-MM-dd` date, the back control returns to that day view
   /// and intra-day navigation preserves this context.
   final String? backToDay;
+
+  /// When set to a `yyyy-MM-dd` date, the back control returns to that week view.
+  final String? backToWeek;
 
   /// Optional event data to render immediately (e.g. returned from edit),
   /// avoiding a redundant initial fetch. Deep links do not provide this.
@@ -420,6 +424,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                 canManage: canManage,
                 submitting: _submitting,
                 backToDay: widget.backToDay,
+                backToWeek: widget.backToWeek,
                 onEdit: () =>
                     context.go(AppRoutes.eventEditPath(widget.eventId)),
                 onDelete: () => unawaited(_confirmDelete()),
@@ -485,6 +490,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                           readerZone: readerZone,
                           canManage: canManage,
                           backToDay: widget.backToDay,
+                          backToWeek: widget.backToWeek,
                           onEditSettings: () => unawaited(_editStaffing(event)),
                           availability: wide || !canRsvp ? availability : null,
                           availabilityBeforeOtherEvents: wide && canRsvp,
@@ -550,6 +556,7 @@ class _Header extends StatelessWidget {
     required this.canManage,
     required this.submitting,
     required this.backToDay,
+    required this.backToWeek,
     required this.onEdit,
     required this.onDelete,
   });
@@ -557,18 +564,26 @@ class _Header extends StatelessWidget {
   final bool canManage;
   final bool submitting;
   final String? backToDay;
+  final String? backToWeek;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final backToDay = this.backToDay;
-    final backPath = (backToDay != null && backToDay.isNotEmpty)
-        ? '${AppRoutes.eventDay}?date=$backToDay'
-        : AppRoutes.events;
-    final backLabel = (backToDay != null && backToDay.isNotEmpty)
-        ? 'Back to Day'
-        : 'Back to Events';
+    final backToWeek = this.backToWeek;
+    final String backPath;
+    final String backLabel;
+    if (backToDay != null && backToDay.isNotEmpty) {
+      backPath = '${AppRoutes.eventDay}?date=$backToDay';
+      backLabel = 'Back to Day';
+    } else if (backToWeek != null && backToWeek.isNotEmpty) {
+      backPath = AppRoutes.eventWeekUrlForDay(DateTime.parse(backToWeek));
+      backLabel = 'Back to Week';
+    } else {
+      backPath = AppRoutes.events;
+      backLabel = 'Back to Events';
+    }
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -996,6 +1011,7 @@ class _Sidebar extends ConsumerWidget {
     required this.readerZone,
     required this.canManage,
     required this.backToDay,
+    required this.backToWeek,
     required this.onEditSettings,
     this.availability,
     this.availabilityBeforeOtherEvents = false,
@@ -1005,6 +1021,7 @@ class _Sidebar extends ConsumerWidget {
   final String readerZone;
   final bool canManage;
   final String? backToDay;
+  final String? backToWeek;
   final VoidCallback onEditSettings;
 
   /// RSVP controls, when placed in the sidebar.
@@ -1044,6 +1061,7 @@ class _Sidebar extends ConsumerWidget {
             label: 'This event',
           ),
           eventDetailsBackToDay: backToDay,
+          eventDetailsBackToWeek: backToWeek,
         ),
         if (availability != null && !availabilityBeforeOtherEvents) ...[
           const SizedBox(height: 16),

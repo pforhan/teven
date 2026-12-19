@@ -256,6 +256,12 @@ class _Toolbar extends StatelessWidget {
     children: [
       DebouncedSearchField(hintText: 'Search events...', onChanged: onSearch),
       OutlinedButton.icon(
+        onPressed: () =>
+            context.go(AppRoutes.eventWeekUrlForDay(DateTime.now())),
+        icon: const Icon(Icons.view_week_outlined),
+        label: const Text('Week view'),
+      ),
+      OutlinedButton.icon(
         onPressed: () => context.go(AppRoutes.eventList),
         icon: const Icon(Icons.list),
         label: const Text('Event list'),
@@ -749,16 +755,17 @@ class _DayNumberPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${day.day}', style: textStyle),
-          const SizedBox(width: 3),
-          Opacity(
-            opacity: showViewIcon ? 1 : 0,
-            child: Icon(
-              Icons.calendar_view_day_outlined,
-              size: 12,
-              color: color,
+          Flexible(
+            child: Text(
+              '${day.day}',
+              style: textStyle,
+              overflow: TextOverflow.clip,
             ),
           ),
+          if (showViewIcon) ...[
+            const SizedBox(width: 3),
+            Icon(Icons.calendar_view_day_outlined, size: 12, color: color),
+          ],
         ],
       ),
     );

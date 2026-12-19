@@ -62,6 +62,7 @@ class DayEventsPanel extends ConsumerStatefulWidget {
     this.showRsvpActions = false,
     this.organizationName,
     this.eventDetailsBackToDay,
+    this.eventDetailsBackToWeek,
   });
 
   /// The day, as `YYYY-MM-DD`.
@@ -112,6 +113,10 @@ class DayEventsPanel extends ConsumerStatefulWidget {
   /// When set, event rows open details with a day-back context so the details
   /// screen can return to that day view (and preserve it across same-day shuffles).
   final String? eventDetailsBackToDay;
+
+  /// When set, event rows open details with a week-back context so the details
+  /// screen can return to that week view.
+  final String? eventDetailsBackToWeek;
 
   @override
   ConsumerState<DayEventsPanel> createState() => _DayEventsPanelState();
@@ -405,6 +410,7 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
                           AppRoutes.eventDetailsPath(
                             event.eventId,
                             backToDay: widget.eventDetailsBackToDay,
+                            backToWeek: widget.eventDetailsBackToWeek,
                           ),
                         )
                       : null,

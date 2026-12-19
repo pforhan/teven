@@ -17,6 +17,7 @@ import '../screens/events/event_calendar_screen.dart';
 import '../screens/events/event_day_screen.dart';
 import '../screens/events/event_details_screen.dart';
 import '../screens/events/event_list_screen.dart';
+import '../screens/events/event_week_screen.dart';
 import '../screens/inventory/inventory_details_screen.dart';
 import '../screens/inventory/inventory_form_screen.dart';
 import '../screens/inventory/inventory_list_screen.dart';
@@ -70,6 +71,7 @@ abstract final class AppRoutes {
 
   static const String eventCreate = '/events/create';
   static const String eventDay = '/events/day';
+  static const String eventWeek = '/events/week';
   static const String eventEdit = '/events/edit/:eventId';
   static const String eventDetails = '/events/:eventId';
 
@@ -83,6 +85,10 @@ abstract final class AppRoutes {
   static String eventDayUrlForDay(DateTime day) =>
       '${AppRoutes.eventDay}?date=${formatLocalDate(day)}';
 
+  /// A concrete link to the week view anchored on [day] (the first visible day).
+  static String eventWeekUrlForDay(DateTime day) =>
+      '${AppRoutes.eventWeek}?date=${formatLocalDate(day)}';
+
   /// A concrete link to one event's details page.
   ///
   /// **Unlike [customerDetails] and its siblings, this route exists.** The
@@ -94,10 +100,19 @@ abstract final class AppRoutes {
   /// reached this event from that day's view. The details screen's back control
   /// then returns to the day view (and preserves this context when moving between
   /// other events on the same day) instead of returning to the calendar.
-  static String eventDetailsPath(int eventId, {String? backToDay}) {
+  /// [backToWeek] does the same for the week view.
+  static String eventDetailsPath(
+    int eventId, {
+    String? backToDay,
+    String? backToWeek,
+  }) {
     final path = eventDetails.replaceFirst(':eventId', '$eventId');
-    if (backToDay == null || backToDay.isEmpty) return path;
-    return '$path?fromDay=$backToDay';
+    final params = <String, String>{
+      if (backToDay != null && backToDay.isNotEmpty) 'fromDay': backToDay,
+      if (backToWeek != null && backToWeek.isNotEmpty) 'fromWeek': backToWeek,
+    };
+    if (params.isEmpty) return path;
+    return Uri(path: path, queryParameters: params).toString();
   }
 
   static String eventEditPath(int eventId) =>
@@ -391,6 +406,15 @@ List<RouteBase> _shellRoutes(Ref ref) => [
   ),
   _guarded(
     ref,
+    AppRoutes.eventWeek,
+    [Permission.viewEventsOrganization],
+    (state) => EventWeekScreen(
+      date:
+          state.uri.queryParameters['date'] ?? formatLocalDate(DateTime.now()),
+    ),
+  ),
+  _guarded(
+    ref,
     AppRoutes.eventEdit,
     [Permission.manageEventsOrganization],
     (state) =>
@@ -408,6 +432,7 @@ List<RouteBase> _shellRoutes(Ref ref) => [
       // which 404s, which lands on the error branch.
       eventId: int.tryParse(state.pathParameters['eventId'] ?? '') ?? -1,
       backToDay: state.uri.queryParameters['fromDay'],
+      backToWeek: state.uri.queryParameters['fromWeek'],
       initialEvent: state.extra is EventResponse
           ? state.extra as EventResponse
           : null,
