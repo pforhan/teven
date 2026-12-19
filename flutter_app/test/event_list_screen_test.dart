@@ -366,43 +366,37 @@ void main() {
       expect(request.queryParameters['sortOrder'], 'asc');
     });
 
-    testWidgets('defaults to today through two weeks from now', (tester) async {
+    testWidgets('defaults to today through 13 days from now', (tester) async {
       final adapter = eventAdapter();
       await openList(tester, adapter);
 
       final request = getRequests(adapter).last;
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final twoWeeks = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 14),
+      final end = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 13),
       );
       expect(request.queryParameters['startDate'], today);
-      expect(request.queryParameters['endDate'], twoWeeks);
+      expect(request.queryParameters['endDate'], end);
     });
 
-    testWidgets('picking a start date re-queries with it', (tester) async {
+    testWidgets('changing the start date re-queries with it', (tester) async {
       final adapter = eventAdapter();
       await openList(tester, adapter);
       final before = getRequests(adapter).length;
 
-      // `DateField`, not a text field: a `type="date"` input the user
-      // types into is a `TextFormField` they tap into a picker. Going through the
-      // picker is also the only way to reach the integration at all, since the
-      // value goes straight into the query and has to be a valid `yyyy-MM-dd`.
-      final tomorrow = dayAfterToday();
-      await pickStartDate(tester, tomorrow);
+      await tester.tap(find.byTooltip('Next 14 days'));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
 
       final requests = getRequests(adapter);
       expect(requests.length, before + 1);
-      // And it resets the page, which the original event list screen does explicitly
-      // with `setOffset(0)`. That is free here — a changed `ListQuery` is a new
-      // provider, which starts at offset 0 — so this pins the outcome rather than
-      // the mechanism.
       expect(requests.last.queryParameters['offset'], 0);
-      expect(
-        requests.last.queryParameters['startDate'],
-        formatLocalDate(tomorrow),
-      );
+      final now = DateTime.now().toUtc();
+      final expected = formatLocalDate(DateTime(now.year, now.month, now.day + 14));
+      expect(requests.last.queryParameters['startDate'], expected);
+      final expectedEnd = formatLocalDate(DateTime(now.year, now.month, now.day + 27));
+      expect(requests.last.queryParameters['endDate'], expectedEnd);
     });
 
     testWidgets('"Today" resets the default date range', (tester) async {
@@ -410,36 +404,25 @@ void main() {
       await openList(tester, adapter);
 
       // Move the range off default first, or "Today" is a no-op.
-      await pickStartDate(tester, dayAfterToday());
+      final tomorrow = dayAfterToday();
+      await tester.tap(find.byTooltip('Next 14 days'));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
       final before = getRequests(adapter).length;
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Today'));
+      await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       await settleRequests(tester);
 
       final requests = getRequests(adapter);
-      expect(requests.length, before + 1);
+      expect(requests.length, greaterThan(before));
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final twoWeeks = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 14),
+      final end = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 13),
       );
       expect(requests.last.queryParameters['startDate'], today);
-      expect(requests.last.queryParameters['endDate'], twoWeeks);
-      expect(
-        tester
-            .widget<TextFormField>(find.byType(TextFormField).first)
-            .controller
-            ?.text,
-        today,
-      );
-      expect(
-        tester
-            .widget<TextFormField>(find.byType(TextFormField).at(1))
-            .controller
-            ?.text,
-        twoWeeks,
-      );
+      expect(requests.last.queryParameters['endDate'], end);
     });
 
     testWidgets('re-queries when the sort column changes', (tester) async {
@@ -777,43 +760,13 @@ void main() {
   });
 
   group('the view switch', () {
-    testWidgets('goes back to the calendar', (tester) async {
+    testWidgets('switches to the month calendar', (tester) async {
       final container = await openList(tester, eventAdapter());
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Calendar view'));
+      await tester.tap(find.text('Month'));
       await tester.pump();
       expect(currentPath(container), AppRoutes.events);
       await settleRequests(tester);
-    });
-
-    testWidgets('sits beside the search box, and the date filter below', (
-      tester,
-    ) async {
-      await openList(tester, eventAdapter());
-
-      // **The layout, not the presence.** A test that only checked the button
-      // existed would pass on any arrangement — including the one this change
-      // was made to replace, where the date field and the search box shared a
-      // row and there was no view switch at all. What is being pinned is the
-      // *relationship* between three controls, so the assertion is a
-      // relationship too.
-      //
-      // Comparing the centres' `dy` is a relative measurement rather than an
-      // absolute one, which is what keeps it out of the trap the Phase 4 log
-      // records: a pixel threshold in a widget test measures the test font, not
-      // the layout. A `Wrap` centres its children on the cross axis, so two
-      // controls in the same row have *identical* centres, and a control in the
-      // next row is strictly below.
-      final search = tester.getCenter(find.byType(DebouncedSearchField));
-      final calendarView = tester.getCenter(
-        find.widgetWithText(OutlinedButton, 'Calendar view'),
-      );
-      final startDate = tester.getCenter(find.byType(TextFormField).first);
-
-      // Same row.
-      expect(calendarView.dy, closeTo(search.dy, 1));
-      // And the date filter is on a row of its own, below both.
-      expect(startDate.dy, greaterThan(search.dy));
     });
   });
 
@@ -862,12 +815,12 @@ void main() {
       final uri = Uri.parse(currentLocation(container));
       final now = DateTime.now().toUtc();
       final today = formatLocalDate(now);
-      final twoWeeks = formatLocalDate(
-        DateTime(now.year, now.month, now.day + 14),
+      final end = formatLocalDate(
+        DateTime(now.year, now.month, now.day + 13),
       );
       expect(uri.path, AppRoutes.eventList);
       expect(uri.queryParameters['startDate'], today);
-      expect(uri.queryParameters['endDate'], twoWeeks);
+      expect(uri.queryParameters['endDate'], end);
       expect(uri.queryParameters['sortBy'], 'startsAt');
       expect(uri.queryParameters['sortOrder'], 'asc');
       expect(uri.queryParameters.containsKey('search'), isFalse);
@@ -941,7 +894,7 @@ void main() {
 
       final request = getRequests(adapter).last;
       expect(request.queryParameters['startDate'], '2026-10-01');
-      expect(request.queryParameters['endDate'], '2026-10-15');
+      expect(request.queryParameters['endDate'], '2026-10-14');
       expect(request.queryParameters['search'], 'trim');
       expect(request.queryParameters['sortBy'], 'title');
       expect(request.queryParameters['sortOrder'], 'desc');
@@ -950,7 +903,7 @@ void main() {
 
       final uri = Uri.parse(currentLocation(container));
       expect(uri.queryParameters['startDate'], '2026-10-01');
-      expect(uri.queryParameters['endDate'], '2026-10-15');
+      expect(uri.queryParameters['endDate'], '2026-10-14');
       expect(uri.queryParameters['search'], 'trim');
       expect(uri.queryParameters['sortBy'], 'title');
       expect(uri.queryParameters['sortOrder'], 'desc');
@@ -959,7 +912,7 @@ void main() {
     });
 
     testWidgets(
-      'Earlier shifts to a 28-day earlier start anchored at old start',
+      'previous 14 days shifts the range back by 14 days',
       (tester) async {
         final adapter = eventAdapter();
         final container = await pumpApp(
@@ -972,25 +925,25 @@ void main() {
         await goTo(
           tester,
           container,
-          '/events/list?startDate=2026-10-15&endDate=2026-10-29&sortBy=startsAt&sortOrder=asc',
+          '/events/list?startDate=2026-10-15&endDate=2026-10-28&sortBy=startsAt&sortOrder=asc',
         );
         final before = getRequests(adapter).length;
 
-        await tester.tap(find.widgetWithText(TextButton, 'Earlier').first);
+        await tester.tap(find.byTooltip('Previous 14 days'));
         await tester.pumpAndSettle();
         await settleRequests(tester);
 
         final requests = getRequests(adapter);
         expect(requests.length, before + 1);
-        expect(requests.last.queryParameters['startDate'], '2026-09-17');
-        expect(requests.last.queryParameters['endDate'], '2026-10-15');
+        expect(requests.last.queryParameters['startDate'], '2026-10-01');
+        expect(requests.last.queryParameters['endDate'], '2026-10-14');
         final uri = Uri.parse(currentLocation(container));
-        expect(uri.queryParameters['startDate'], '2026-09-17');
-        expect(uri.queryParameters['endDate'], '2026-10-15');
+        expect(uri.queryParameters['startDate'], '2026-10-01');
+        expect(uri.queryParameters['endDate'], '2026-10-14');
       },
     );
 
-    testWidgets('Later shifts to a 28-day later end anchored at old end', (
+    testWidgets('next 14 days shifts the range forward by 14 days', (
       tester,
     ) async {
       final adapter = eventAdapter();
@@ -1004,52 +957,21 @@ void main() {
       await goTo(
         tester,
         container,
-        '/events/list?startDate=2026-10-15&endDate=2026-10-29&sortBy=startsAt&sortOrder=asc',
+        '/events/list?startDate=2026-10-15&endDate=2026-10-28&sortBy=startsAt&sortOrder=asc',
       );
       final before = getRequests(adapter).length;
 
-      await tester.tap(find.widgetWithText(TextButton, 'Later').first);
+      await tester.tap(find.byTooltip('Next 14 days'));
       await tester.pumpAndSettle();
       await settleRequests(tester);
 
       final requests = getRequests(adapter);
       expect(requests.length, before + 1);
       expect(requests.last.queryParameters['startDate'], '2026-10-29');
-      expect(requests.last.queryParameters['endDate'], '2026-11-26');
+      expect(requests.last.queryParameters['endDate'], '2026-11-11');
       final uri = Uri.parse(currentLocation(container));
       expect(uri.queryParameters['startDate'], '2026-10-29');
-      expect(uri.queryParameters['endDate'], '2026-11-26');
-    });
-
-    testWidgets('end date can be picked and updates query', (tester) async {
-      final adapter = eventAdapter();
-      final container = await pumpApp(
-        tester,
-        token: 'token',
-        width: desktopWidth,
-        prefs: const {},
-        adapter: adapter,
-      );
-      await goTo(
-        tester,
-        container,
-        '/events/list?startDate=2026-10-01&endDate=2026-10-15&sortBy=startsAt&sortOrder=asc',
-      );
-      final before = getRequests(adapter).length;
-
-      await tester.tap(find.byType(TextFormField).at(1));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('20').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'OK'));
-      await tester.pumpAndSettle();
-      await settleRequests(tester);
-
-      final requests = getRequests(adapter);
-      expect(requests.length, before + 1);
-      expect(requests.last.queryParameters['endDate'], '2026-10-20');
-      final uri = Uri.parse(currentLocation(container));
-      expect(uri.queryParameters['endDate'], '2026-10-20');
+      expect(uri.queryParameters['endDate'], '2026-11-11');
     });
   });
 

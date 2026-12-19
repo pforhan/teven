@@ -19,8 +19,9 @@ import '../../providers/event_list.dart';
 import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/create_event_button.dart';
-import '../../widgets/debounced_search_field.dart';
 import '../../widgets/error_display.dart';
+import '../../widgets/event_calendar_controls.dart';
+import '../../widgets/event_view_switcher.dart';
 import '../../widgets/list_screen_header.dart';
 import '../../widgets/rsvp_widget.dart';
 
@@ -160,6 +161,12 @@ class _EventCalendarScreenState extends ConsumerState<EventCalendarScreen> {
     final organizationId = ref.watch(queryOrganizationIdProvider);
     final tz = ref.watch(timeZoneControllerProvider);
     final readerZone = tz.value?.effectiveZone ?? 'UTC';
+    final readerNow = TZDateTime.now(zoneLocation(readerZone));
+    final readerToday = DateTime(
+      readerNow.year,
+      readerNow.month,
+      readerNow.day,
+    );
 
     if (!_focusedMonthSyncedToReaderZone && tz.hasValue) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -202,7 +209,15 @@ class _EventCalendarScreenState extends ConsumerState<EventCalendarScreen> {
             // costs the calendar's layout nothing in the common case.
             const RsvpWidget(),
             const SizedBox(height: 16),
-            _Toolbar(onSearch: (value) => setState(() => _searchTerm = value)),
+            EventCalendarControls(
+              view: EventCalendarView.month,
+              anchorDay: _focusedMonth,
+              today: readerToday,
+              onDateChanged: (date) => setState(
+                () => _focusedMonth = DateTime(date.year, date.month),
+              ),
+              onSearchChanged: (value) => setState(() => _searchTerm = value),
+            ),
             const SizedBox(height: 16),
             _CalendarCard(
               state: events,
@@ -243,33 +258,6 @@ DateTime _monthOf(DateTime date) => DateTime(date.year, date.month);
 ///
 /// The search field and the list link sit in a `Wrap`, so they stack on a
 /// narrow viewport and sit side by side when there is room — no fixed width.
-class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.onSearch});
-
-  final ValueChanged<String> onSearch;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 12,
-    runSpacing: 12,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      DebouncedSearchField(hintText: 'Search events...', onChanged: onSearch),
-      OutlinedButton.icon(
-        onPressed: () =>
-            context.go(AppRoutes.eventWeekUrlForDay(DateTime.now())),
-        icon: const Icon(Icons.view_week_outlined),
-        label: const Text('Week view'),
-      ),
-      OutlinedButton.icon(
-        onPressed: () => context.go(AppRoutes.eventList),
-        icon: const Icon(Icons.list),
-        label: const Text('Event list'),
-      ),
-    ],
-  );
-}
-
 /// The grid, and the states it can be in.
 class _CalendarCard extends StatelessWidget {
   const _CalendarCard({
@@ -389,6 +377,7 @@ class _CalendarGrid extends ConsumerWidget {
       // two-week views — exactly what drops.
       availableCalendarFormats: const {CalendarFormat.month: 'Month'},
       calendarFormat: CalendarFormat.month,
+      headerVisible: false,
       // **No gestures, and the reason is that the calendar was taking over
       // the page's scrolling.**
       //

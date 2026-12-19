@@ -114,7 +114,8 @@ void main() {
       // 9.19: the day view suppresses the panel header because the screen
       // already shows the day.
       expect(find.text('Other events on 2026-10-24'), findsNothing);
-      expect(find.text('Fence Repair'), findsOneWidget);
+      // The event appears in the timeline grid and/or side panel.
+      expect(find.text('Fence Repair'), findsWidgets);
       // 7.20: panel rows render in the reader's zone (`DateFormat.jm`).
       expect(
         find.byWidgetPredicate(
@@ -123,7 +124,7 @@ void main() {
               (w.data ?? '').contains('9:30') &&
               (w.data ?? '').contains('AM'),
         ),
-        findsOneWidget,
+        findsWidgets,
       );
 
       // The panel asked for that day, in the selected organization.
@@ -139,17 +140,17 @@ void main() {
       final adapter = calendarAdapter(permissions: const [viewEvents]);
       await openDay(tester, adapter);
 
-      // Absent rather than disabled — the create affordance's own rule, carried
-      // over rather than re-litigated here.
-      expect(find.byType(CreateEventButton), findsNothing);
-      expect(find.byType(FloatingActionButton), findsNothing);
+      // Absent rather than disabled — the create affordance's own rule.
+      expect(find.text('Create Event'), findsNothing);
+      // Zoom/range controls remain available.
+      expect(find.byTooltip('Zoom in'), findsOneWidget);
     });
 
     testWidgets('offers create, and it carries the day', (tester) async {
       final container = await openDay(tester, calendarAdapter());
 
-      expect(find.byType(FloatingActionButton), findsOneWidget);
-      await tester.tap(find.byType(FloatingActionButton));
+      expect(find.text('Create Event'), findsOneWidget);
+      await tester.tap(find.text('Create Event'));
       await tester.pump();
       expect(
         currentLocation(container),

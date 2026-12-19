@@ -186,13 +186,13 @@ void main() {
       expect(find.byType(SingleChildScrollView), findsWidgets);
     });
 
-    testWidgets('month view button navigates to month calendar', (
+    testWidgets('month view switcher navigates to month calendar', (
       tester,
     ) async {
       final adapter = weekAdapter();
       final container = await openWeek(tester, adapter, date: '2026-03-10');
 
-      await tester.tap(find.text('Month view'));
+      await tester.tap(find.text('Month'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 

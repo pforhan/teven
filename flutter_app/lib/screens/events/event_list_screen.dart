@@ -18,11 +18,11 @@ import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/create_event_button.dart';
-import '../../widgets/debounced_search_field.dart';
 import '../../widgets/error_display.dart';
+import '../../widgets/event_calendar_controls.dart';
+import '../../widgets/event_view_switcher.dart';
 import '../../widgets/list_screen_header.dart';
 import '../../widgets/paged_list_view.dart';
-import '../../widgets/picker_fields.dart';
 import '../../widgets/record_link_button.dart';
 import '../../widgets/responsive_list_view.dart';
 import '../../widgets/rsvp_buttons.dart';
@@ -78,16 +78,8 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
   static const SortOrder _defaultSortOrder = SortOrder.asc;
 
   late String _startDate = widget.initialStartDate ?? _todayLocal();
-  late String _endDate = widget.initialEndDate ?? _twoWeeksFrom(_todayLocal());
   bool _datesSyncedToReaderZone = false;
   bool _didNormalizeUrl = false;
-
-  late final TextEditingController _startDateController = TextEditingController(
-    text: _startDate,
-  );
-  late final TextEditingController _endDateController = TextEditingController(
-    text: _endDate,
-  );
 
   late String _searchTerm = widget.initialSearch ?? '';
   late String _sortBy = _normalizeSortBy(widget.initialSortBy);
@@ -117,19 +109,19 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
 
   @override
   void dispose() {
-    _startDateController.dispose();
-    _endDateController.dispose();
     super.dispose();
   }
 
   static String _todayLocal() => formatLocalDate(DateTime.now());
 
-  static String _twoWeeksFrom(String start) {
+  static String _endDateForStart(String start) {
     final parsed = DateTime.tryParse(start);
     if (parsed == null) return start;
-    final end = DateTime(parsed.year, parsed.month, parsed.day + 14);
+    final end = DateTime(parsed.year, parsed.month, parsed.day + 13);
     return formatLocalDate(end);
   }
+
+  String get _endDate => _endDateForStart(_startDate);
 
   static String _normalizeSortBy(String? value) =>
       value == 'title' || value == 'startsAt' ? value! : _defaultSortBy;
@@ -139,12 +131,6 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     'asc' => SortOrder.asc,
     _ => _defaultSortOrder,
   };
-
-  String _readerZoneToday() {
-    final tz = ref.read(timeZoneControllerProvider).value;
-    if (tz == null) return formatLocalDate(DateTime.now());
-    return formatLocalDate(TZDateTime.now(zoneLocation(tz.effectiveZone)));
-  }
 
   String _canonicalLocation() => AppRoutes.eventListPath(
     startDate: _startDate,
@@ -289,32 +275,10 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     });
   }
 
-  void _setRange(String start, String end) {
+  void _setStartDate(String start) {
     _setStateAndReplace(() {
       _startDate = start;
-      _endDate = end;
-      _startDateController.text = start;
-      _endDateController.text = end;
     });
-  }
-
-  void _shiftEarlier() {
-    final start = DateTime.tryParse(_startDate);
-    if (start == null) return;
-    final newStart = DateTime(start.year, start.month, start.day - 28);
-    _setRange(formatLocalDate(newStart), _startDate);
-  }
-
-  void _shiftLater() {
-    final end = DateTime.tryParse(_endDate);
-    if (end == null) return;
-    final newEnd = DateTime(end.year, end.month, end.day + 28);
-    _setRange(_endDate, formatLocalDate(newEnd));
-  }
-
-  void _resetToday() {
-    final today = _readerZoneToday();
-    _setRange(today, _twoWeeksFrom(today));
   }
 
   ListQuery _buildQuery(int? organizationId, String readerZone) => ListQuery(
@@ -490,9 +454,6 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
         setState(() {
           if (shouldDefaultRange) {
             _startDate = today;
-            _endDate = _twoWeeksFrom(today);
-            _startDateController.text = _startDate;
-            _endDateController.text = _endDate;
           }
           _datesSyncedToReaderZone = true;
           _didNormalizeUrl = true;
@@ -530,38 +491,52 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               action: CreateEventButton(),
             ),
             const SizedBox(height: 16),
-            _Filters(
-              initialSearch: _searchTerm,
-              onSearch: (value) =>
+            EventCalendarControls(
+              view: EventCalendarView.list,
+              anchorDay: DateTime.tryParse(_startDate) ?? DateTime.now(),
+              today: () {
+                final now = TZDateTime.now(zoneLocation(readerZone));
+                return DateTime(now.year, now.month, now.day);
+              }(),
+              onDateChanged: (date) => _setStartDate(formatLocalDate(date)),
+              onSearchChanged: (value) =>
                   _setStateAndReplace(() => _searchTerm = value),
-              startDateController: _startDateController,
-              endDateController: _endDateController,
-              onStartDateChanged: (value) =>
-                  _setStateAndReplace(() => _startDate = value),
-              onEndDateChanged: (value) =>
-                  _setStateAndReplace(() => _endDate = value),
-              onToday: _resetToday,
-              onEarlier: _shiftEarlier,
-              onLater: _shiftLater,
-              customerId: _customerId,
-              customerName: _customerName,
-              loadingCustomerName: _loadingCustomerName,
-              onClearCustomer: _customerId == null
-                  ? null
-                  : () => _setStateAndReplace(() {
-                      _customerId = null;
-                      _customerName = null;
-                    }),
-              inventoryId: _inventoryId,
-              inventoryName: _inventoryName,
-              loadingInventoryName: _loadingInventoryName,
-              onClearInventory: _inventoryId == null
-                  ? null
-                  : () => _setStateAndReplace(() {
-                      _inventoryId = null;
-                      _inventoryName = null;
-                    }),
             ),
+            if (_customerId != null || _inventoryId != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (_customerId != null)
+                    InputChip(
+                      label: Text(
+                        _loadingCustomerName
+                            ? 'Customer: loading...'
+                            : 'Customer: ${_customerName ?? '#$_customerId'}',
+                      ),
+                      deleteIcon: const Icon(Icons.close),
+                      onDeleted: () => _setStateAndReplace(() {
+                        _customerId = null;
+                        _customerName = null;
+                      }),
+                    ),
+                  if (_inventoryId != null)
+                    InputChip(
+                      label: Text(
+                        _loadingInventoryName
+                            ? 'Inventory: loading...'
+                            : 'Inventory: ${_inventoryName ?? '#$_inventoryId'}',
+                      ),
+                      deleteIcon: const Icon(Icons.close),
+                      onDeleted: () => _setStateAndReplace(() {
+                        _inventoryId = null;
+                        _inventoryName = null;
+                      }),
+                    ),
+                ],
+              ),
+            ],
             if (actionError != null) ...[
               const SizedBox(height: 16),
               ErrorDisplay.fromException(actionError),
@@ -639,8 +614,6 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                     ]
                   : null,
             ),
-            const SizedBox(height: 16),
-            _RangeQuickLinks(onEarlier: _shiftEarlier, onLater: _shiftLater),
           ],
         ),
       ),
@@ -648,173 +621,6 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
   }
 }
 
-/// Search, date range, quick links, and active entity filter chips.
-class _Filters extends StatelessWidget {
-  const _Filters({
-    required this.initialSearch,
-    required this.onSearch,
-    required this.startDateController,
-    required this.endDateController,
-    required this.onStartDateChanged,
-    required this.onEndDateChanged,
-    required this.onToday,
-    required this.onEarlier,
-    required this.onLater,
-    required this.customerId,
-    required this.customerName,
-    required this.loadingCustomerName,
-    required this.onClearCustomer,
-    required this.inventoryId,
-    required this.inventoryName,
-    required this.loadingInventoryName,
-    required this.onClearInventory,
-  });
-
-  final String initialSearch;
-  final ValueChanged<String> onSearch;
-  final TextEditingController startDateController;
-  final TextEditingController endDateController;
-  final ValueChanged<String> onStartDateChanged;
-  final ValueChanged<String> onEndDateChanged;
-  final VoidCallback onToday;
-  final VoidCallback onEarlier;
-  final VoidCallback onLater;
-  final int? customerId;
-  final String? customerName;
-  final bool loadingCustomerName;
-  final VoidCallback? onClearCustomer;
-  final int? inventoryId;
-  final String? inventoryName;
-  final bool loadingInventoryName;
-  final VoidCallback? onClearInventory;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            DebouncedSearchField(
-              hintText: 'Search events...',
-              onChanged: onSearch,
-              initialValue: initialSearch,
-            ),
-            OutlinedButton.icon(
-              onPressed: () => context.go(AppRoutes.events),
-              icon: const Icon(Icons.calendar_month),
-              label: const Text('Calendar view'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: DateField(
-                controller: startDateController,
-                label: 'Start Date',
-                onChanged: (picked) {
-                  if (picked != null) {
-                    onStartDateChanged(formatLocalDate(picked));
-                  }
-                },
-              ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: DateField(
-                controller: endDateController,
-                label: 'End Date',
-                onChanged: (picked) {
-                  if (picked != null) {
-                    onEndDateChanged(formatLocalDate(picked));
-                  }
-                },
-              ),
-            ),
-            OutlinedButton(onPressed: onToday, child: const Text('Today')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _RangeQuickLinks(onEarlier: onEarlier, onLater: onLater),
-        if (customerId != null || inventoryId != null) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (customerId != null)
-                _FilterChip(
-                  label: loadingCustomerName
-                      ? 'Customer #$customerId'
-                      : 'Customer: ${customerName ?? '#$customerId'}',
-                  onClear: onClearCustomer,
-                ),
-              if (inventoryId != null)
-                _FilterChip(
-                  label: loadingInventoryName
-                      ? 'Inventory #$inventoryId'
-                      : 'Inventory: ${inventoryName ?? '#$inventoryId'}',
-                  onClear: onClearInventory,
-                ),
-            ],
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-class _RangeQuickLinks extends StatelessWidget {
-  const _RangeQuickLinks({required this.onEarlier, required this.onLater});
-
-  final VoidCallback onEarlier;
-  final VoidCallback onLater;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      TextButton.icon(
-        onPressed: onEarlier,
-        icon: const Icon(Icons.chevron_left),
-        label: const Text('Earlier'),
-      ),
-      TextButton.icon(
-        onPressed: onLater,
-        icon: const Icon(Icons.chevron_right),
-        label: const Text('Later'),
-        iconAlignment: IconAlignment.end,
-      ),
-    ],
-  );
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.onClear});
-
-  final String label;
-  final VoidCallback? onClear;
-
-  @override
-  Widget build(BuildContext context) => InputChip(
-    label: Text(label),
-    onDeleted: onClear,
-    deleteIcon: const Icon(Icons.close, size: 18),
-  );
-}
-
-/// This user's RSVP controls for one event row.
 class _RsvpCell extends StatelessWidget {
   const _RsvpCell({
     required this.event,

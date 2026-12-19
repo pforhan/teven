@@ -897,8 +897,8 @@ void main() {
 
       // `availableCalendarFormats` with one entry, so table_calendar renders no
       // format button at all. Its presence would mean the week / two-week views
-      // the week and two-week views had crept back in through the package's own header.
-      expect(find.widgetWithText(TextButton, 'Month'), findsNothing);
+      // had crept back in through the package's own header.
+      expect(find.widgetWithText(TextButton, '2 weeks'), findsNothing);
     });
   });
 

@@ -1,37 +1,27 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:timezone/timezone.dart' show TZDateTime;
 
-import '../../models/permissions.dart';
-import '../../providers/auth_controller.dart';
+import '../../core/services/list_query.dart';
+import '../../core/util/local_date.dart';
+import '../../models/event.dart';
 import '../../providers/effective_organization_scope.dart';
+import '../../providers/event_list.dart';
+import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/create_event_button.dart';
 import '../../widgets/day_events_panel.dart';
+import '../../widgets/event_calendar_controls.dart';
+import '../../widgets/event_timeline_grid.dart';
+import '../../widgets/event_view_switcher.dart';
+import '../../widgets/list_screen_header.dart';
 
-/// The day view plus day-to-day navigation.
-///
-/// The screen a selected day opens on. The month grid has no day view of its
-/// own dropped the one the calendar this replaced had — and
-/// filed the gap: a touch's tap is inert because there was nowhere for it to go,
-/// and when that landed it opens **here**.
-///
-/// **It reuses [DayEventsPanel] rather than growing a second event list**, for
-/// the reason the unified form keeps a mirrored copy: a second copy
-/// of a list is how the two event forms drifted in the first place.
-///
-/// The chevrons move one calendar day at a time. A previous/next gesture turns
-/// into a fresh route target so that the day in the URL is the day on screen,
-/// the same way the create gesture builds a `?date=` URL from a [DateTime].
+/// A single-day timeline view with the day's event list on the side.
 class EventDayScreen extends ConsumerStatefulWidget {
   const EventDayScreen({super.key, required this.date});
 
-  /// The day under view, as `yyyy-MM-dd` — the same wire format and the same
-  /// value the calendar hands to the create form's `?date=` parameter, and the
-  /// panel's contract.
+  /// The day under view, as `yyyy-MM-dd`.
   final String date;
 
   @override
@@ -39,80 +29,109 @@ class EventDayScreen extends ConsumerStatefulWidget {
 }
 
 class _EventDayScreenState extends ConsumerState<EventDayScreen> {
+  TimeRangeMode _rangeMode = TimeRangeMode.auto;
+  double _hourHeight = kDefaultHourHeight;
+
+  DateTime get _day {
+    final parsed = DateTime.tryParse(widget.date);
+    if (parsed == null) return DateTime.now();
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  ListQuery _buildQuery(int? organizationId, String readerZone) => ListQuery(
+    limit: kCalendarEventLimit,
+    startDate: widget.date,
+    endDate: widget.date,
+    organizationId: organizationId,
+    timezone: readerZone,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final String? organizationId = ref
-        .watch(queryOrganizationIdProvider)
-        ?.toString();
+    final organizationId = ref.watch(queryOrganizationIdProvider);
+    final tz = ref.watch(timeZoneControllerProvider);
+    final readerZone = tz.value?.effectiveZone ?? 'UTC';
+    final events = ref.watch(
+      calendarEventsProvider(_buildQuery(organizationId, readerZone)),
+    );
+    final items = events.value ?? const <EventResponse>[];
+    final (startHour, endHour) = resolveTimeRange(
+      mode: _rangeMode,
+      events: items,
+      readerZone: readerZone,
+    );
 
-    // The day is a wire date (`YYYY-MM-DD`); the previous and next gestures
-    // move a single calendar day in the reader's local date, which is the only
-    // date the day view claims to show.
-    final day = DateTime.tryParse(widget.date) ?? DateTime.now();
-    final previous = DateTime(day.year, day.month, day.day - 1);
-    final next = DateTime(day.year, day.month, day.day + 1);
+    final day = _day;
+    final readerNow = TZDateTime.now(zoneLocation(readerZone));
+    final readerToday = DateTime(
+      readerNow.year,
+      readerNow.month,
+      readerNow.day,
+    );
 
     return Scaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
-            child: Row(
-              children: <Widget>[
-                IconButton(
-                  tooltip: 'Previous day',
-                  onPressed: () =>
-                      context.go(AppRoutes.eventDayUrlForDay(previous)),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Expanded(
-                  child: Text(
-                    DateFormat.yMMMMEEEEd().format(day),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Next day',
-                  onPressed: () =>
-                      context.go(AppRoutes.eventDayUrlForDay(next)),
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListScreenHeader(
+              title: 'Event Calendar',
+              action: CreateEventButton(resumeUrl: eventCreateUrlForDay(day)),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: DayEventsPanel(
-                date: widget.date,
-                organizationId: organizationId,
-                headerMode: DayEventsPanelHeaderMode.hidden,
-                showRsvpActions: true,
-                eventDetailsBackToDay: widget.date,
-              ),
+            const SizedBox(height: 16),
+            EventCalendarControls(
+              view: EventCalendarView.day,
+              anchorDay: day,
+              today: readerToday,
+              onDateChanged: (date) =>
+                  context.go(AppRoutes.eventDayUrlForDay(date)),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 1000;
+                final grid = EventTimelineGrid(
+                  state: events,
+                  days: [day],
+                  readerZone: readerZone,
+                  startHour: startHour,
+                  endHour: endHour,
+                  hourHeight: _hourHeight,
+                  backToDay: widget.date,
+                );
+                final panel = DayEventsPanel(
+                  date: widget.date,
+                  organizationId: organizationId?.toString(),
+                  headerMode: DayEventsPanelHeaderMode.hidden,
+                  showRsvpActions: true,
+                  eventDetailsBackToDay: widget.date,
+                );
+                if (!wide) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [grid, const SizedBox(height: 16), panel],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 2, child: grid),
+                    const SizedBox(width: 16),
+                    Expanded(child: panel),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
-      floatingActionButton:
-          ref
-              .read(permissionGateProvider)
-              .has(Permission.manageEventsOrganization)
-          ? FloatingActionButton.extended(
-              onPressed: () => unawaited(
-                CreateEventButton.createForDay(
-                  context,
-                  ref,
-                  DateTime.tryParse(widget.date) ?? DateTime.now(),
-                ),
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text('Create Event'),
-            )
-          : null,
+      floatingActionButton: TimeRangeZoomFabs(
+        hourHeight: _hourHeight,
+        onHourHeightChanged: (value) => setState(() => _hourHeight = value),
+        rangeMode: _rangeMode,
+        onRangeModeChanged: (mode) => setState(() => _rangeMode = mode),
+      ),
     );
   }
 }
