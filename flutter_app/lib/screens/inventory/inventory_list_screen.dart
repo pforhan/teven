@@ -21,16 +21,13 @@ import '../../widgets/responsive_list_view.dart';
 
 /// The inventory list.
 ///
-/// Search, sort by name or quantity, create, delete, and pagination. The
-/// original screen fetched the first 25 rows with no way past the first page;
+/// Search, sort by name or quantity, create, deactivate/restore, and pagination.
+/// Follows the user/customer list's status-filter pattern for deactivated items.
+/// The original screen fetched the first 25 rows with no way past the first page;
 /// the page size is unchanged, and there is now a way to ask for the next one.
-/// See the customer screen for the fuller note.
 ///
 /// The "Used in Events" column shows the server-provided usage count for each
 /// item (list responses no longer embed per-event records).
-/// The row actions sit in their own column rather than absolutely positioned
-/// over the name, which is what the original list did.
-/// [ResponsiveListView] owns that decision, as the customer screen does.
 class InventoryListScreen extends ConsumerStatefulWidget {
   const InventoryListScreen({super.key});
 
@@ -43,14 +40,14 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
   String _searchTerm = '';
   String _sortBy = 'name';
   SortOrder _sortOrder = SortOrder.asc;
+  String _statusFilter = 'active';
 
-  /// The query built during the last build, kept so the delete handler can reach
-  /// the same provider the screen is watching. See the customer screen for why
-  /// rebuilding it in the handler would be a second copy of the scoping rules.
+  /// The query built during the last build, kept so mutation handlers can reach
+  /// the same provider the screen is watching.
   ListQuery? _query;
 
-  /// An error from a mutation — a failed delete. The fetch's error lives in the
-  /// provider. See the same split on the customer screen.
+  /// An error from a mutation (deactivate/restore). The fetch's error lives in
+  /// the provider.
   ApiException? _actionError;
 
   void _onSort(String key) {
@@ -68,14 +65,15 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
     });
   }
 
-  /// The delete confirmation.
-  Future<void> _confirmDelete(InventoryItemResponse item) async {
+  /// The deactivate confirmation.
+  Future<void> _confirmDeactivate(InventoryItemResponse item) async {
     final confirmed = await confirmDestructiveAction(
       context,
-      title: 'Delete inventory item',
+      title: 'Deactivate inventory item',
       message:
-          'Are you sure you want to delete ${item.name}? This cannot be '
-          'undone.',
+          'Are you sure you want to deactivate ${item.name}? Historical '
+          'event and usage associations will be retained and the item can be restored later.',
+      confirmLabel: 'Deactivate',
     );
 
     if (!confirmed || !mounted) return;
@@ -84,9 +82,20 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
       await ref
           .read(inventoryServiceProvider)
           .deleteInventoryItem(item.inventoryId);
-      // `fetchInventoryItems` in the original — a reload back to the first
-      // page rather than `ref.invalidate`, which would rebuild every
-      // accumulated page key. See `PagedListController.reload`.
+      // A reload back to the first page rather than `ref.invalidate`, which
+      // would rebuild every accumulated page key.
+      await ref.read(inventoryListProvider(_query!).notifier).reload();
+      setState(() => _actionError = null);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _actionError = error);
+    }
+  }
+
+  Future<void> _restoreItem(InventoryItemResponse item) async {
+    try {
+      await ref
+          .read(inventoryServiceProvider)
+          .restoreInventoryItem(item.inventoryId);
       await ref.read(inventoryListProvider(_query!).notifier).reload();
       setState(() => _actionError = null);
     } on ApiException catch (error) {
@@ -98,8 +107,11 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
   ///
   /// **`limit` and `offset` are deliberately absent** — they belong to
   /// `PagedListController`, which applies the page size and advances the offset
-  /// itself. See the customer screen for why.
-  ListQuery _buildQuery(int? organizationId) => ListQuery(
+  /// itself.
+  ListQuery _buildQuery(
+    int? organizationId, {
+    required bool canAccessDeactivated,
+  }) => ListQuery(
     search: _searchTerm.isEmpty ? null : _searchTerm,
     sortBy: _sortBy,
     sortOrder: _sortOrder,
@@ -107,10 +119,12 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
     // Organizations" sees every organization, a superadmin with a selection
     // sees that one, and everyone else sees their own.
     organizationId: organizationId,
+    status: canAccessDeactivated ? _statusFilter : null,
   );
 
   List<ListColumn<InventoryItemResponse>> _columns({
     required bool showOrganization,
+    required bool showStatus,
   }) => [
     ListColumn<InventoryItemResponse>(
       key: 'name',
@@ -152,16 +166,30 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
       label: 'Used in Events',
       render: (context, item) => _UsedInEvents(eventCount: item.eventCount),
     ),
+    if (showStatus)
+      ListColumn<InventoryItemResponse>(
+        key: 'status',
+        label: 'Status',
+        text: (item) => item.deletedAt == null ? 'Active' : 'Deactivated',
+      ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final gate = ref.watch(permissionGateProvider);
-    final canManage = gate.has(Permission.manageInventoryOrganization);
+    final canManage = gate.hasAny([
+      Permission.manageInventoryOrganization,
+      Permission.manageInventoryGlobal,
+    ]);
+    final canViewGlobal = gate.has(Permission.viewInventoryGlobal);
+    final canAccessDeactivated = canViewGlobal || canManage;
     final isAllOrganizations = ref.watch(isAllOrganizationsProvider);
     final organizationId = ref.watch(queryOrganizationIdProvider);
 
-    final query = _buildQuery(organizationId);
+    final query = _buildQuery(
+      organizationId,
+      canAccessDeactivated: canAccessDeactivated,
+    );
     _query = query;
     final actionError = _actionError;
 
@@ -190,6 +218,24 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                   : null,
             ),
             const SizedBox(height: 16),
+            if (canAccessDeactivated) ...[
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'active', label: Text('Active')),
+                  ButtonSegment(
+                    value: 'deactivated',
+                    label: Text('Deactivated'),
+                  ),
+                  ButtonSegment(value: 'all', label: Text('All')),
+                ],
+                selected: {_statusFilter},
+                onSelectionChanged: (selection) {
+                  setState(() => _statusFilter = selection.first);
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
             DebouncedSearchField(
               onChanged: (value) => setState(() => _searchTerm = value),
             ),
@@ -204,7 +250,10 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                   .read(inventoryListProvider(query).notifier)
                   .loadMore(userInitiated: true),
               onRetry: () => ref.invalidate(inventoryListProvider(query)),
-              columns: _columns(showOrganization: isAllOrganizations),
+              columns: _columns(
+                showOrganization: isAllOrganizations,
+                showStatus: canAccessDeactivated,
+              ),
               idOf: (item) => item.inventoryId,
               emptyMessage: 'No inventory items found.',
               // Only reaches the footer, to word its count. Same test as the one
@@ -215,21 +264,32 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
               sortOrder: _sortOrder,
               onSort: _onSort,
               actions: canManage
-                  ? (context, item) => [
-                      ListRowAction(
-                        icon: Icons.edit,
-                        label: 'Edit',
-                        onPressed: () => context.go(
-                          AppRoutes.inventoryEditPath(item.inventoryId),
-                        ),
-                      ),
-                      ListRowAction(
-                        icon: Icons.delete,
-                        label: 'Delete',
-                        isDestructive: true,
-                        onPressed: () => _confirmDelete(item),
-                      ),
-                    ]
+                  ? (context, item) {
+                      final isDeactivated = item.deletedAt != null;
+                      return [
+                        if (!isDeactivated)
+                          ListRowAction(
+                            icon: Icons.edit,
+                            label: 'Edit',
+                            onPressed: () => context.go(
+                              AppRoutes.inventoryEditPath(item.inventoryId),
+                            ),
+                          ),
+                        if (!isDeactivated)
+                          ListRowAction(
+                            icon: Icons.inventory_2_outlined,
+                            label: 'Deactivate',
+                            isDestructive: true,
+                            onPressed: () => _confirmDeactivate(item),
+                          ),
+                        if (isDeactivated)
+                          ListRowAction(
+                            icon: Icons.restore,
+                            label: 'Restore',
+                            onPressed: () => _restoreItem(item),
+                          ),
+                      ];
+                    }
                   : null,
             ),
           ],

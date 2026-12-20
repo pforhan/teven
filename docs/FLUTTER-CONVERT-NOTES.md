@@ -4468,3 +4468,17 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Verified:** `dart format --output=none --set-exit-if-changed .` passes; `flutter analyze` reports only the pre-existing `package:flutter/material.dart` deprecation infos (no warnings/errors); targeted tests (`upcoming_open_events_widget_test.dart`, `rsvp_widget_test.dart`, `event_week_screen_test.dart`, `event_calendar_screen_test.dart`) pass. Full `flutter test` passes except the pre-existing stale `calendar_month_grid_june_2025.png` golden (its committed image still shows the old expanded search field, while current controls start with search collapsed).
 
 **Files changed (primary):** `flutter_app/lib/widgets/upcoming_open_events_widget.dart`, `flutter_app/lib/widgets/event_top_sections.dart`, `flutter_app/lib/widgets/rsvp_widget.dart`, `flutter_app/lib/screens/events/event_calendar_screen.dart`, `flutter_app/lib/screens/events/event_week_screen.dart`, `flutter_app/test/upcoming_open_events_widget_test.dart`, `flutter_app/test/rsvp_widget_test.dart`, `flutter_app/test/event_week_screen_test.dart`, `flutter_app/test/event_day_screen_test.dart`, `flutter_app/test/event_list_screen_test.dart`, `docs/FLUTTER-CONVERT.md`.
+
+---
+
+### 2026-12-19 — 10.28: soft-delete inventory items
+
+**Implemented task 10.28.** Inventory items now follow the customer/user soft-delete pattern so deleting an item does not destroy event-inventory or usage history.
+
+**Backend.** Added nullable `deletedAt` to `InventoryItems` and `deletedAt` to `InventoryItemResponse`. `InventoryDao` now filters active rows by default, supports `InventoryStatusFilter` (`active|deactivated|all`), exposes `deactivateInventoryItem`/`restoreInventoryItem`, and blocks updates on deactivated rows. `InventoryService` maps the `status` query param for authorized viewers/managers, keeps default reads active-only, hides deactivated details from unauthorized callers, makes delete idempotent deactivation, adds restore with the same org/global manage scoping, and rejects usage tracking against deactivated items. `InventoryRoutes` keeps `DELETE /api/inventory/{id}` as 204 deactivation, adds `POST /api/inventory/{id}/restore`, and passes `status` on list requests.
+
+**History/pickers.** Event associations remain resolvable because event detail/event-inventory lookups read associated inventory rows by id without applying the active-only filter; normal inventory list/detail/picker reads exclude deactivated items unless explicitly requested.
+
+**Flutter.** `InventoryItemResponse` gained `deletedAt`; inventory service gained `restoreInventoryItem()`. The inventory list now has Active/Deactivated/All filtering for authorized viewers/managers, shows status, deactivates instead of hard-delete, and restores deactivated items. Inventory details hide Edit and show a deactivated badge for deactivated items; the edit form blocks deactivated records with a restore-first message. Existing inventory list/detail tests were updated for the deactivate flow.
+
+**Verified:** `./teven verify-backend`; `cd flutter_app && dart format lib/models/inventory.dart lib/core/services/crud_services.dart lib/screens/inventory/inventory_list_screen.dart lib/screens/inventory/inventory_details_screen.dart lib/screens/inventory/inventory_form_screen.dart lib/providers/inventory_list.dart`; `cd flutter_app && flutter test test/inventory_list_screen_test.dart test/inventory_details_screen_test.dart`.

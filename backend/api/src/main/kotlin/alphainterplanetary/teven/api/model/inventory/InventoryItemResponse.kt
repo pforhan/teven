@@ -12,5 +12,6 @@ data class InventoryItemResponse(
   val quantity: Int,
   val eventCount: Int = 0,
   val events: List<EventSummaryResponse> = emptyList(),
+  val deletedAt: String? = null,
   val organization: OrganizationResponse,
 )

@@ -6,8 +6,11 @@ import alphainterplanetary.teven.api.model.inventory.InventoryItemResponse
 import alphainterplanetary.teven.api.model.inventory.TrackInventoryUsageRequest
 import alphainterplanetary.teven.api.model.inventory.UpdateInventoryItemRequest
 import alphainterplanetary.teven.core.security.AuthContext
+import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.inventory.InventoryDao
+import alphainterplanetary.teven.data.inventory.InventoryStatusFilter
+import io.ktor.http.HttpStatusCode
 
 class InventoryService(private val inventoryDao: InventoryDao) {
   suspend fun getInventoryItems(
@@ -18,11 +21,28 @@ class InventoryService(private val inventoryDao: InventoryDao) {
     offset: Long? = null,
     sortBy: String? = null,
     sortOrder: String? = null,
+    status: String? = null,
   ): PaginatedResponse<InventoryItemResponse> {
-    val orgIdToUse = if (authContext.hasPermission(Permission.VIEW_INVENTORY_GLOBAL)) {
+    val canViewGlobal = authContext.hasPermission(Permission.VIEW_INVENTORY_GLOBAL)
+    val orgIdToUse = if (canViewGlobal) {
       organizationId
     } else {
       authContext.organizationId
+    }
+
+    val canRequestDeactivated =
+      canViewGlobal ||
+        authContext.hasPermission(Permission.MANAGE_INVENTORY_GLOBAL) ||
+        authContext.hasPermission(Permission.MANAGE_INVENTORY_ORGANIZATION)
+
+    val statusFilter = if (canRequestDeactivated) {
+      when (status?.lowercase()) {
+        "deactivated", "deleted", "inactive" -> InventoryStatusFilter.DEACTIVATED
+        "all" -> InventoryStatusFilter.ALL
+        else -> InventoryStatusFilter.ACTIVE
+      }
+    } else {
+      InventoryStatusFilter.ACTIVE
     }
 
     return inventoryDao.getInventoryItems(
@@ -31,7 +51,8 @@ class InventoryService(private val inventoryDao: InventoryDao) {
       limit = limit,
       offset = offset,
       sortBy = sortBy,
-      sortOrder = sortOrder
+      sortOrder = sortOrder,
+      status = statusFilter,
     )
   }
 
@@ -50,13 +71,23 @@ class InventoryService(private val inventoryDao: InventoryDao) {
   }
 
   suspend fun getInventoryItemById(authContext: AuthContext, inventoryId: Int): InventoryItemResponse? {
-    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId)
+    val isGlobalViewer = authContext.hasPermission(Permission.VIEW_INVENTORY_GLOBAL)
+    val isGlobalManager = authContext.hasPermission(Permission.MANAGE_INVENTORY_GLOBAL)
+    val isOrgManager = authContext.hasPermission(Permission.MANAGE_INVENTORY_ORGANIZATION)
+    val canViewDeactivated = isGlobalViewer || isGlobalManager || isOrgManager
 
-    return if (inventoryItem != null && !authContext.hasPermission(Permission.VIEW_INVENTORY_GLOBAL) && inventoryItem.organization.organizationId != authContext.organizationId) {
-      null // Not found or not authorized
-    } else {
-      inventoryItem
+    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = canViewDeactivated)
+      ?: return null
+
+    val sameOrg = inventoryItem.organization.organizationId == authContext.organizationId
+    if (!isGlobalViewer && !sameOrg) return null
+
+    if (inventoryItem.deletedAt != null) {
+      val allowed = isGlobalViewer || isGlobalManager || (isOrgManager && sameOrg)
+      if (!allowed) return null
     }
+
+    return inventoryItem
   }
 
   suspend fun createInventoryItem(authContext: AuthContext, createInventoryItemRequest: CreateInventoryItemRequest): InventoryItemResponse {
@@ -79,8 +110,9 @@ class InventoryService(private val inventoryDao: InventoryDao) {
     updateInventoryItemRequest: UpdateInventoryItemRequest,
   ): InventoryItemResponse? {
     // Check if the inventory item belongs to the user's organization or if the user has MANAGE_INVENTORY_GLOBAL
-    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId)
+    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = true)
       ?: return null // Inventory item not found
+    if (inventoryItem.deletedAt != null) return null
 
     if (!authContext.hasPermission(Permission.MANAGE_INVENTORY_GLOBAL) && inventoryItem.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to update inventory items outside their organization")
@@ -99,23 +131,46 @@ class InventoryService(private val inventoryDao: InventoryDao) {
     return inventoryDao.updateInventoryItem(inventoryId, requestWithOrgId)
   }
 
-  suspend fun deleteInventoryItem(authContext: AuthContext, inventoryId: Int): Boolean {
-    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId)
+  suspend fun deactivateInventoryItem(authContext: AuthContext, inventoryId: Int): Boolean {
+    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = true)
       ?: return false // Inventory item not found
 
     if (!authContext.hasPermission(Permission.MANAGE_INVENTORY_GLOBAL) && inventoryItem.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to delete inventory items outside their organization")
     }
-    return inventoryDao.deleteInventoryItem(inventoryId)
+    if (inventoryItem.deletedAt != null) return true
+    return inventoryDao.deactivateInventoryItem(inventoryId)
   }
+
+  suspend fun restoreInventoryItem(authContext: AuthContext, inventoryId: Int): InventoryItemResponse? {
+    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = true)
+      ?: return null
+    val canManageGlobal = authContext.hasPermission(Permission.MANAGE_INVENTORY_GLOBAL)
+    if (!canManageGlobal) {
+      val canManageOrg = authContext.hasPermission(Permission.MANAGE_INVENTORY_ORGANIZATION)
+      val sameOrg = canManageOrg && inventoryItem.organization.organizationId == authContext.organizationId
+      if (!sameOrg) {
+        throw AuthorizationException(HttpStatusCode.Forbidden, "Not authorized to restore this inventory item.")
+      }
+    }
+    if (inventoryItem.deletedAt == null) return inventoryItem
+    inventoryDao.restoreInventoryItem(inventoryId)
+    return inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = false)
+  }
+
+  suspend fun deleteInventoryItem(authContext: AuthContext, inventoryId: Int): Boolean =
+    deactivateInventoryItem(authContext, inventoryId)
 
   suspend fun trackInventoryUsage(
     authContext: AuthContext,
     inventoryId: Int,
     trackInventoryUsageRequest: TrackInventoryUsageRequest,
   ): InventoryItemResponse? {
-    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId)
+    val inventoryItem = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = true)
       ?: throw IllegalArgumentException("Inventory item not found")
+    if (inventoryItem.deletedAt != null) {
+      throw IllegalArgumentException("Inventory item not found")
+    }
 
     if (!authContext.hasPermission(Permission.MANAGE_INVENTORY_ORGANIZATION) && inventoryItem.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to track inventory usage for items outside their organization")

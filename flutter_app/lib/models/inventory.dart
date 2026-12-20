@@ -21,6 +21,7 @@ abstract class InventoryItemResponse with _$InventoryItemResponse {
     @Default(0) int quantity,
     @Default(0) int eventCount,
     @Default(<EventSummaryResponse>[]) List<EventSummaryResponse> events,
+    DateTime? deletedAt,
     required OrganizationResponse organization,
   }) = _InventoryItemResponse;
 

@@ -63,7 +63,7 @@ fun Route.inventoryRoutes() {
       }
     }
 
-    // Delete Inventory Item
+    // Deactivate Inventory Item (soft delete)
     withPermission(MANAGE_INVENTORY_ORGANIZATION, MANAGE_INVENTORY_GLOBAL) {
       delete("{inventory_id}") {
         val authContext = requireAuthContext()
@@ -74,6 +74,21 @@ fun Route.inventoryRoutes() {
         }
         if (inventoryService.deleteInventoryItem(authContext, inventoryId)) {
           call.respond(HttpStatusCode.NoContent)
+        } else {
+          call.respond(HttpStatusCode.NotFound, failure("Inventory item not found"))
+        }
+      }
+
+      post("{inventory_id}/restore") {
+        val authContext = requireAuthContext()
+        val inventoryId = call.parameters["inventory_id"]?.toIntOrNull()
+        if (inventoryId == null) {
+          call.respond(HttpStatusCode.BadRequest, failure("Invalid inventory ID"))
+          return@post
+        }
+        val restored = inventoryService.restoreInventoryItem(authContext, inventoryId)
+        if (restored != null) {
+          call.respond(HttpStatusCode.OK, success(restored))
         } else {
           call.respond(HttpStatusCode.NotFound, failure("Inventory item not found"))
         }
@@ -90,6 +105,7 @@ fun Route.inventoryRoutes() {
         val offset = call.request.queryParameters["offset"]?.toLongOrNull()
         val sortBy = call.request.queryParameters["sortBy"]
         val sortOrder = call.request.queryParameters["sortOrder"]
+        val status = call.request.queryParameters["status"]
 
         val inventoryItems = inventoryService.getInventoryItems(
           authContext = authContext,
@@ -98,7 +114,8 @@ fun Route.inventoryRoutes() {
           limit = limit,
           offset = offset,
           sortBy = sortBy,
-          sortOrder = sortOrder
+          sortOrder = sortOrder,
+          status = status,
         )
         call.respond(HttpStatusCode.OK, success(inventoryItems))
       }

@@ -247,6 +247,44 @@ class _InventoryFormScreenState extends ConsumerState<InventoryFormScreen> {
         );
       }
 
+      if (item.deletedAt != null) {
+        return Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Inventory Item',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'This inventory item is deactivated and cannot be edited. Restore it first to make changes.',
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => context.go(AppRoutes.inventory),
+                      child: const Text('Back to Inventory'),
+                    ),
+                    FilledButton(
+                      onPressed: () => context.go(
+                        AppRoutes.inventoryDetailsPath(item.inventoryId),
+                      ),
+                      child: const Text('View Item'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
       final canManageGlobal = ref
           .watch(permissionGateProvider)
           .has(Permission.manageInventoryGlobal);

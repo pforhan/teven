@@ -13,7 +13,9 @@ import alphainterplanetary.teven.data.event.EventInventory
 import alphainterplanetary.teven.data.event.Events
 import alphainterplanetary.teven.data.organization.Organizations
 import java.time.Clock
+import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import org.jetbrains.exposed.v1.core.Count
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -21,15 +23,24 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
-import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
+enum class InventoryStatusFilter {
+  ACTIVE,
+  DEACTIVATED,
+  ALL,
+}
+
 class InventoryDao(private val clock: Clock) {
+  private fun activeCondition(): Op<Boolean> = InventoryItems.deletedAt.isNull()
+
   private fun toOrganizationResponse(row: ResultRow): OrganizationResponse =
     OrganizationResponse(
       organizationId = row[Organizations.id].value,
@@ -58,6 +69,7 @@ class InventoryDao(private val clock: Clock) {
       quantity = row[InventoryItems.quantity],
       eventCount = events.size,
       events = events,
+      deletedAt = row[InventoryItems.deletedAt]?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
       organization = organization,
     )
   }
@@ -78,6 +90,7 @@ class InventoryDao(private val clock: Clock) {
       quantity = row[InventoryItems.quantity],
       eventCount = eventCount,
       events = emptyList(),
+      deletedAt = row[InventoryItems.deletedAt]?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
       organization = organization,
     )
   }
@@ -89,8 +102,14 @@ class InventoryDao(private val clock: Clock) {
     offset: Long?,
     sortBy: String?,
     sortOrder: String?,
+    status: InventoryStatusFilter = InventoryStatusFilter.ACTIVE,
   ): PaginatedResponse<InventoryItemResponse> = dbQuery {
     val conditions = mutableListOf<Op<Boolean>>()
+    when (status) {
+      InventoryStatusFilter.ACTIVE -> conditions.add(activeCondition())
+      InventoryStatusFilter.DEACTIVATED -> conditions.add(InventoryItems.deletedAt.isNotNull())
+      InventoryStatusFilter.ALL -> {}
+    }
     organizationId?.let { conditions.add(InventoryItems.organizationId eq it) }
     search?.let { conditions.add(InventoryItems.name.lowerCase() like "%${it.lowercase()}%") }
 
@@ -143,20 +162,41 @@ class InventoryDao(private val clock: Clock) {
     )
   }
 
-  suspend fun getAllInventoryItems(): List<InventoryItemResponse> = dbQuery {
-    InventoryItems.selectAll().map { toInventoryItemDetailResponse(it) }
+  suspend fun getAllInventoryItems(includeDeactivated: Boolean = false): List<InventoryItemResponse> = dbQuery {
+    val query = if (includeDeactivated) {
+      InventoryItems.selectAll()
+    } else {
+      InventoryItems.selectAll().where { activeCondition() }
+    }
+    query.map { toInventoryItemDetailResponse(it) }
   }
 
-  suspend fun getAllInventoryItemsByOrganization(organizationId: Int): List<InventoryItemResponse> =
+  suspend fun getAllInventoryItemsByOrganization(
+    organizationId: Int,
+    includeDeactivated: Boolean = false,
+  ): List<InventoryItemResponse> =
     dbQuery {
+      val condition = if (includeDeactivated) {
+        InventoryItems.organizationId eq organizationId
+      } else {
+        (InventoryItems.organizationId eq organizationId) and activeCondition()
+      }
       InventoryItems.selectAll()
-        .where { InventoryItems.organizationId eq organizationId }
+        .where { condition }
         .map { toInventoryItemDetailResponse(it) }
     }
 
-  suspend fun getInventoryItemById(inventoryId: Int): InventoryItemResponse? = dbQuery {
+  suspend fun getInventoryItemById(
+    inventoryId: Int,
+    includeDeactivated: Boolean = false,
+  ): InventoryItemResponse? = dbQuery {
+    val condition = if (includeDeactivated) {
+      InventoryItems.id eq inventoryId
+    } else {
+      (InventoryItems.id eq inventoryId) and activeCondition()
+    }
     InventoryItems.selectAll()
-      .where { InventoryItems.id eq inventoryId }
+      .where { condition }
       .mapNotNull { toInventoryItemDetailResponse(it) }
       .singleOrNull()
   }
@@ -177,6 +217,7 @@ class InventoryDao(private val clock: Clock) {
         quantity = createInventoryItemRequest.quantity,
         eventCount = 0,
         events = emptyList(),
+        deletedAt = null,
         organization = Organizations.selectAll()
           .where { Organizations.id eq createInventoryItemRequest.organizationId }
           .single()
@@ -188,7 +229,9 @@ class InventoryDao(private val clock: Clock) {
     inventoryId: Int,
     updateInventoryItemRequest: UpdateInventoryItemRequest,
   ): InventoryItemResponse? = dbQuery {
-    val updated = InventoryItems.update({ InventoryItems.id eq inventoryId }) {
+    val updated = InventoryItems.update(
+      { (InventoryItems.id eq inventoryId) and InventoryItems.deletedAt.isNull() },
+    ) {
       updateInventoryItemRequest.name?.let { name -> it[InventoryItems.name] = name }
       updateInventoryItemRequest.description?.let { description ->
         it[InventoryItems.description] = description
@@ -208,9 +251,19 @@ class InventoryDao(private val clock: Clock) {
       .singleOrNull()
   }
 
-  suspend fun deleteInventoryItem(inventoryId: Int): Boolean = dbQuery {
-    return@dbQuery InventoryItems.deleteWhere { InventoryItems.id eq inventoryId } > 0
+  suspend fun deactivateInventoryItem(inventoryId: Int): Boolean = dbQuery {
+    InventoryItems.update({ (InventoryItems.id eq inventoryId) and InventoryItems.deletedAt.isNull() }) {
+      it[deletedAt] = OffsetDateTime.now()
+    } > 0
   }
+
+  suspend fun restoreInventoryItem(inventoryId: Int): Boolean = dbQuery {
+    InventoryItems.update({ (InventoryItems.id eq inventoryId) and InventoryItems.deletedAt.isNotNull() }) {
+      it[deletedAt] = null
+    } > 0
+  }
+
+  suspend fun deleteInventoryItem(inventoryId: Int): Boolean = deactivateInventoryItem(inventoryId)
 
   suspend fun trackInventoryUsage(
     inventoryId: Int,
@@ -232,8 +285,9 @@ class InventoryDao(private val clock: Clock) {
       it[InventoryUsage.usageDate] = usageDate
     }
 
+    val condition = InventoryItems.id eq inventoryId
     InventoryItems.selectAll()
-      .where { InventoryItems.id eq inventoryId }
+      .where { condition }
       .mapNotNull { toInventoryItemDetailResponse(it) }
       .singleOrNull()
   }

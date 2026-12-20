@@ -280,11 +280,11 @@ void main() {
       // `findsWidgets`: on the VM `kIsWeb` is false, so every row shows its
       // actions rather than hover-revealing them.
       expect(find.byIcon(Icons.edit), findsWidgets);
-      expect(find.byIcon(Icons.delete), findsWidgets);
+      expect(find.byIcon(Icons.inventory_2_outlined), findsWidgets);
     });
   });
 
-  group('delete', () {
+  group('deactivate', () {
     testWidgets(
       'asks first, naming the record, and cancelling changes nothing',
       (tester) async {
@@ -292,37 +292,36 @@ void main() {
         await openInventory(tester, adapter);
         await hoverFirstRow(tester);
 
-        await tester.tap(find.byIcon(Icons.delete).first);
+        await tester.tap(find.byIcon(Icons.inventory_2_outlined).first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Delete inventory item'), findsOneWidget);
-        // `window.confirm` said "this inventory item"; the shared dialog from
-        // names it instead.
+        expect(find.text('Deactivate inventory item'), findsOneWidget);
+        // Confirms the record being deactivated is named.
         expect(find.textContaining('Chairs'), findsWidgets);
 
         await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
         await tester.pumpAndSettle();
 
         expect(adapter.requests.where((o) => o.method == 'DELETE'), isEmpty);
-        expect(find.text('Delete inventory item'), findsNothing);
+        expect(find.text('Deactivate inventory item'), findsNothing);
       },
     );
 
-    testWidgets('confirming deletes and refetches', (tester) async {
+    testWidgets('confirming deactivates and refetches', (tester) async {
       final adapter = inventoryAdapter();
       await openInventory(tester, adapter);
       await hoverFirstRow(tester);
 
-      await tester.tap(find.byIcon(Icons.delete).first);
+      await tester.tap(find.byIcon(Icons.inventory_2_outlined).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(TextButton, 'Deactivate'));
       await settleRequests(tester);
 
       expect(
         adapter.requests.where((o) => o.method == 'DELETE').map((o) => o.path),
         ['/api/inventory/1'],
       );
-      // the original inventory list screen re-fetched after deleting.
+      // Reloads after deactivating.
       expect(getRequests(adapter), hasLength(2));
     });
   });
@@ -397,7 +396,7 @@ void main() {
       // Actions are always visible on a card — there is no hover to reveal
       // them, and hiding them would make them unreachable on a touch device.
       expect(find.byIcon(Icons.edit), findsOneWidget);
-      expect(find.byIcon(Icons.delete), findsOneWidget);
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
     });
   });
 }

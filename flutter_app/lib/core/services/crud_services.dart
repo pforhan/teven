@@ -206,9 +206,18 @@ class InventoryService {
         InventoryItemResponse.fromJson(json! as Map<String, dynamic>),
   );
 
-  /// Answers `204 NoContent`.
+  /// Deactivates (soft-deletes) an inventory item.
+  ///
+  /// The server returns `204 No Content` on success.
   Future<void> deleteInventoryItem(int inventoryId) =>
       _client.delete('/api/inventory/$inventoryId');
+
+  Future<InventoryItemResponse> restoreInventoryItem(int inventoryId) =>
+      _client.post<InventoryItemResponse>(
+        '/api/inventory/$inventoryId/restore',
+        decode: (json) =>
+            InventoryItemResponse.fromJson(json! as Map<String, dynamic>),
+      );
 
   /// Records usage against an event and returns the updated inventory item.
   Future<InventoryItemResponse> trackInventoryUsage(

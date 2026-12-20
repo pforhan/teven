@@ -128,8 +128,6 @@ class _InventoryDetailsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final gate = ref.watch(permissionGateProvider);
-    final canEdit = gate.has(Permission.manageInventoryOrganization);
     final tz = ref.watch(timeZoneControllerProvider);
     final readerZone = tz.value?.effectiveZone ?? 'UTC';
 
@@ -174,6 +172,14 @@ class _InventoryDetailsScreenState
         ),
       );
     }
+
+    final gate = ref.watch(permissionGateProvider);
+    final canEdit =
+        gate.hasAny([
+          Permission.manageInventoryOrganization,
+          Permission.manageInventoryGlobal,
+        ]) &&
+        item.deletedAt == null;
 
     return Scaffold(
       body: SelectionArea(
@@ -225,6 +231,16 @@ class _InventoryDetailsScreenState
                     Text('Name: ${item.name}'),
                     Text('Description: ${item.description}'),
                     Text('Quantity: ${item.quantity}'),
+                    if (item.deletedAt != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Status: Deactivated',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                   ],
                 ),
