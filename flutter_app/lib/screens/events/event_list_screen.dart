@@ -356,6 +356,9 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     } on ApiException catch (error) {
       if (!mounted) return;
       _showRsvpSnackBar(error.message, isError: true);
+      if (error.message.toLowerCase().contains('deleted') && _query != null) {
+        await ref.read(eventListProvider(_query!).notifier).reload();
+      }
     }
   }
 

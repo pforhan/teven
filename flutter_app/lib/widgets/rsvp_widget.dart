@@ -158,6 +158,11 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _pending.remove(event.eventId));
+      if (error.message.toLowerCase().contains('deleted')) {
+        setState(() => _answered.add(event.eventId));
+        ref.invalidate(calendarEventsProvider);
+        ref.invalidate(requestedRsvpsProvider);
+      }
       _showSnackBar(error.message, isError: true);
     }
   }

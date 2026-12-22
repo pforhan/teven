@@ -10,6 +10,8 @@ import '../core/util/local_date.dart';
 import '../models/event.dart';
 import '../models/permissions.dart';
 import '../providers/auth_controller.dart';
+import '../providers/event_details.dart';
+import '../providers/event_list.dart';
 import '../providers/service_providers.dart';
 import '../providers/time_zone_controller.dart';
 import '../routing/app_router.dart';
@@ -273,7 +275,18 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
       _showRsvpSnackBar('RSVP updated to ${_rsvpLabel(availability)}.');
     } on ApiException catch (error) {
       if (!mounted) return;
-      _set(() => _rsvpPending.remove(event.eventId));
+      _set(() {
+        _rsvpPending.remove(event.eventId);
+        if (error.message.toLowerCase().contains('deleted')) {
+          _fetchedItems = _fetchedItems
+              .where((e) => e.eventId != event.eventId)
+              .toList(growable: false);
+        }
+      });
+      if (error.message.toLowerCase().contains('deleted')) {
+        ref.invalidate(calendarEventsProvider);
+        ref.invalidate(requestedRsvpsProvider);
+      }
       _showRsvpSnackBar(error.message, isError: true);
     }
   }

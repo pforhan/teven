@@ -8,6 +8,7 @@ import '../core/util/local_date.dart';
 import '../models/event.dart';
 import '../models/permissions.dart';
 import '../providers/auth_controller.dart';
+import '../providers/event_details.dart';
 import '../providers/event_list.dart';
 import '../providers/service_providers.dart';
 import '../providers/time_zone_controller.dart';
@@ -200,6 +201,11 @@ class _UpcomingOpenEventsWidgetState
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _pending.remove(event.eventId));
+      if (error.message.toLowerCase().contains('deleted')) {
+        setState(() => _answered.add(event.eventId));
+        ref.invalidate(calendarEventsProvider);
+        ref.invalidate(requestedRsvpsProvider);
+      }
       _showSnackBar(error.message, isError: true);
     }
   }
