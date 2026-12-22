@@ -197,6 +197,17 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
           .read(eventServiceProvider)
           .getEvent(widget.eventId);
       if (!mounted || request != _request) return;
+      if (event.deletedAt != null) {
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+          _stopRefreshingBar();
+        });
+        if (mounted) {
+          context.go(AppRoutes.eventListPath(status: 'deleted'));
+        }
+        return;
+      }
       setState(() {
         _event = event;
         _myRsvpStatus = _statusOf(event);
@@ -279,6 +290,9 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       if (!mounted) return;
       setState(() => _submitting = false);
       _showRsvpSnackBar(error.message, isError: true);
+      if (error.message.toLowerCase().contains('deleted')) {
+        context.go(AppRoutes.eventListPath(status: 'deleted'));
+      }
     }
   }
 
@@ -347,6 +361,9 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       if (!mounted) return;
       setState(() => _submitting = false);
       _showRsvpSnackBar(error.message, isError: true);
+      if (error.message.toLowerCase().contains('deleted')) {
+        context.go(AppRoutes.eventListPath(status: 'deleted'));
+      }
     }
   }
 

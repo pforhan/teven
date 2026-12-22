@@ -61,6 +61,12 @@ class EventService {
   Future<void> deleteEvent(int eventId) =>
       _client.delete('/api/events/$eventId');
 
+  Future<EventResponse> restoreEvent(int eventId) =>
+      _client.post<EventResponse>(
+        '/api/events/$eventId/restore',
+        decode: (json) => EventResponse.fromJson(json! as Map<String, dynamic>),
+      );
+
   /// Posts this user's RSVP and returns the updated event.
   Future<EventResponse> rsvpToEvent(int eventId, RsvpRequest request) =>
       _client.post<EventResponse>(

@@ -490,7 +490,25 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         }
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!mounted) return;
+      if (e.message.toLowerCase().contains('deleted')) {
+        setState(() => _submitting = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: const Text('Event has been deleted.'),
+              action: SnackBarAction(
+                label: 'Trash',
+                onPressed: () =>
+                    context.go(AppRoutes.eventListPath(status: 'deleted')),
+              ),
+            ),
+          );
+        context.go(AppRoutes.eventListPath(status: 'deleted'));
+        return;
+      }
+      setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

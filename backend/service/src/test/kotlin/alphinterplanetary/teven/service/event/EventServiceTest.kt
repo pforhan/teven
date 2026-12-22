@@ -17,6 +17,7 @@ import alphainterplanetary.teven.data.customer.CustomerDao
 import alphainterplanetary.teven.data.event.EventDao
 import alphainterplanetary.teven.data.inventory.InventoryDao
 import alphainterplanetary.teven.data.user.UserDao
+import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -35,7 +36,8 @@ class EventServiceTest {
   private val customerDao: CustomerDao = mockk()
   private val inventoryDao: InventoryDao = mockk()
   private val userDao: UserDao = mockk()
-  private val eventService = EventService(eventDao, organizationService, customerDao, inventoryDao, userDao)
+  private val auditService: AuditService = mockk(relaxed = true)
+  private val eventService = EventService(eventDao, organizationService, customerDao, inventoryDao, userDao, auditService)
 
   private val authContext =
       AuthContext(userId = 1, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_GLOBAL))
@@ -804,4 +806,61 @@ class EventServiceTest {
     coVerify(exactly = 0) { eventDao.createEvent(any(), any(), any(), any()) }
   }
 
+
+  @Test
+  fun `rsvp rejects a deleted event`() = runBlocking {
+    coEvery { eventDao.getEventById(1) } returns eventResponse().copy(deletedAt = "2026-10-30T12:00:00Z")
+
+    val exception = runCatching {
+      eventService.rsvpToEvent(
+        authContext = AuthContext(userId = 1, organizationId = 1, permissions = setOf(Permission.ASSIGN_TO_EVENTS_SELF)),
+        eventId = 1,
+        userId = 1,
+        availability = "accepted",
+      )
+    }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("Event has been deleted", exception?.message)
+  }
+
+  @Test
+  fun `update rejects a deleted event`() = runBlocking {
+    coEvery { eventDao.getEventById(1) } returns eventResponse().copy(deletedAt = "2026-10-30T12:00:00Z")
+
+    val exception = runCatching {
+      eventService.updateEvent(
+        authContext = AuthContext(userId = 1, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_ORGANIZATION)),
+        eventId = 1,
+        updateEventRequest = UpdateEventRequest(title = "New title"),
+      )
+    }.exceptionOrNull()
+
+    assertEquals(BadRequestException::class.java, exception?.javaClass)
+    assertEquals("Event has been deleted", exception?.message)
+  }
+
+  @Test
+  fun `delete soft-deletes event and records audit`() = runBlocking {
+    coEvery { eventDao.getEventById(1) } returns eventResponse()
+    coEvery { eventDao.deleteEvent(1) } returns true
+
+    val result = eventService.deleteEvent(
+      authContext = AuthContext(userId = 7, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_ORGANIZATION)),
+      eventId = 1,
+    )
+
+    assertEquals(true, result)
+    coVerify(exactly = 1) { eventDao.deleteEvent(1) }
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.EVENT,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.DELETE,
+        details = null,
+      )
+    }
+  }
 }

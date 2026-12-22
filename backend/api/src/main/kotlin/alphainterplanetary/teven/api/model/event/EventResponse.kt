@@ -23,6 +23,8 @@ data class EventResponse(
   val openInvitation: Boolean = false,
   val openVisibility: Boolean = true,
   val numberOfStaffNeeded: Int = 0,
+  val deletedAt: String? = null,
+  val deletedByDisplayName: String? = null,
 )
 
 @Serializable

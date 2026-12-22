@@ -12,7 +12,6 @@ import alphainterplanetary.teven.data.customer.Customers
 import alphainterplanetary.teven.data.dbQuery
 import alphainterplanetary.teven.data.inventory.InventoryItems
 import alphainterplanetary.teven.data.organization.Organizations
-import alphainterplanetary.teven.data.user.UserDao
 import alphainterplanetary.teven.data.user.Users
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -21,6 +20,8 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
@@ -31,13 +32,27 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import java.time.Clock
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-class EventDao {
+enum class EventStatusFilter {
+  ACTIVE,
+  DELETED,
+  ALL,
+}
+
+class EventDao(private val clock: Clock = Clock.systemUTC()) {
+  private fun activeCondition(): Op<Boolean> = Events.deletedAt.isNull()
+
+  private fun statusCondition(status: EventStatusFilter): Op<Boolean>? = when (status) {
+    EventStatusFilter.ACTIVE -> activeCondition()
+    EventStatusFilter.DELETED -> Events.deletedAt.isNotNull()
+    EventStatusFilter.ALL -> null
+  }
   private suspend fun toEventResponse(row: ResultRow): EventResponse {
     val eventId = row[Events.id]
 
@@ -125,6 +140,7 @@ class EventDao {
       openInvitation = row[Events.openInvitation],
       openVisibility = row[Events.openVisibility],
       numberOfStaffNeeded = row[Events.numberOfStaffNeeded],
+      deletedAt = row[Events.deletedAt]?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
     )
   }
 
@@ -184,8 +200,10 @@ class EventDao {
     visibilityUserId: Int? = null,
     visibilityRestrictToOpenOrRsvp: Boolean = false,
     visibilityManagedOrganizationId: Int? = null,
+    status: EventStatusFilter = EventStatusFilter.ACTIVE,
   ): PaginatedResponse<EventResponse> = dbQuery {
     val conditions = mutableListOf<Op<Boolean>>()
+    statusCondition(status)?.let { conditions.add(it) }
     organizationId?.let { conditions.add(Events.organizationId eq it) }
     customerId?.let { conditions.add(Events.customerId eq it) }
     inventoryId?.let {
@@ -332,7 +350,15 @@ class EventDao {
   }
 
   suspend fun deleteEvent(eventId: Int): Boolean = dbQuery {
-    Events.deleteWhere { Events.id eq eventId } > 0
+    Events.update({ (Events.id eq eventId) and Events.deletedAt.isNull() }) {
+      it[deletedAt] = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+    } > 0
+  }
+
+  suspend fun restoreEvent(eventId: Int): Boolean = dbQuery {
+    Events.update({ (Events.id eq eventId) and Events.deletedAt.isNotNull() }) {
+      it[deletedAt] = null
+    } > 0
   }
 
   suspend fun rsvpToEvent(eventId: Int, userId: Int, availability: String): EventResponse? = dbQuery {
@@ -359,16 +385,18 @@ class EventDao {
   suspend fun getEventsForInventoryItem(inventoryItemId: Int): List<EventResponse> = dbQuery {
     (EventInventory innerJoin Events)
       .select(Events.columns)
-      .where { EventInventory.inventoryItemId eq inventoryItemId }
+      .where { (EventInventory.inventoryItemId eq inventoryItemId) and Events.deletedAt.isNull() }
       .map { toEventResponse(it) }
   }
 
   suspend fun getRequestedRsvpEventsForUser(userId: Int): List<EventResponse> = dbQuery {
-    val eventIds = Rsvps.selectAll()
+    val eventIds = (Rsvps innerJoin Events)
+      .select(Rsvps.eventId)
       .where {
         (Rsvps.userId eq userId) and
           (Rsvps.availability eq "needs_action") and
-          (Rsvps.invitingUserId neq Rsvps.userId)
+          (Rsvps.invitingUserId neq Rsvps.userId) and
+          Events.deletedAt.isNull()
       }
       .map { it[Rsvps.eventId] }
 

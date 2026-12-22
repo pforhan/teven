@@ -55,6 +55,7 @@ class EventListScreen extends ConsumerStatefulWidget {
     this.initialSortOrder,
     this.initialCustomerId,
     this.initialInventoryId,
+    this.initialStatus,
   });
 
   final String? initialStartDate;
@@ -68,6 +69,9 @@ class EventListScreen extends ConsumerStatefulWidget {
 
   /// Optional deep-link/filter: restrict the list to events using this inventory item.
   final int? initialInventoryId;
+
+  /// Optional deep-link/filter: `active`, `deleted`, or `all`.
+  final String? initialStatus;
 
   @override
   ConsumerState<EventListScreen> createState() => _EventListScreenState();
@@ -86,6 +90,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
   late SortOrder _sortOrder = _normalizeSortOrder(widget.initialSortOrder);
   late int? _customerId = widget.initialCustomerId;
   late int? _inventoryId = widget.initialInventoryId;
+  late String _statusFilter = widget.initialStatus ?? 'active';
 
   String? _customerName;
   String? _inventoryName;
@@ -140,6 +145,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     sortOrder: _sortOrder.wireName,
     customerId: _customerId,
     inventoryId: _inventoryId,
+    status: _statusFilter == 'active' ? null : _statusFilter,
   );
 
   void _replaceCanonicalUrl() {
@@ -294,6 +300,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     startDate: _startDate,
     endDate: _endDate,
     timezone: readerZone,
+    status: _statusFilter,
   );
 
   /// The delete confirmation.
@@ -307,13 +314,23 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       context,
       title: 'Delete event',
       message:
-          'Are you sure you want to delete "${event.title}"? This cannot be '
-          'undone.',
+          'Are you sure you want to delete "${event.title}"? It will be moved '
+          'to the trash and can be restored later.',
     );
     if (!confirmed || !mounted) return;
 
     try {
       await ref.read(eventServiceProvider).deleteEvent(event.eventId);
+      await ref.read(eventListProvider(_query!).notifier).reload();
+      if (mounted) setState(() => _actionError = null);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _actionError = error);
+    }
+  }
+
+  Future<void> _restoreEvent(EventResponse event) async {
+    try {
+      await ref.read(eventServiceProvider).restoreEvent(event.eventId);
       await ref.read(eventListProvider(_query!).notifier).reload();
       if (mounted) setState(() => _actionError = null);
     } on ApiException catch (error) {
@@ -365,6 +382,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     int? currentUserId,
     String readerZone, {
     required bool showOrganization,
+    required bool isTrash,
     required bool Function(EventResponse) canJoin,
     required String? Function(EventResponse) disabledMessage,
   }) => [
@@ -372,14 +390,13 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       key: 'title',
       label: 'Title',
       sortable: true,
-      // The original gated the hover actions on the hovered row, which
-      // `ResponsiveListView` already does for `actions` — the actions live in
-      // their own column here rather than absolutely positioned over the title,
-      // for the same reason as the customer screen.
-      render: (context, event) => RecordLinkButton(
-        label: event.title,
-        onPressed: () => context.go(AppRoutes.eventDetailsPath(event.eventId)),
-      ),
+      render: (context, event) => isTrash
+          ? Text(event.title)
+          : RecordLinkButton(
+              label: event.title,
+              onPressed: () =>
+                  context.go(AppRoutes.eventDetailsPath(event.eventId)),
+            ),
     ),
     ListColumn<EventResponse>(
       key: 'startsAt',
@@ -389,12 +406,13 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       text: (event) =>
           '${event.dateIn(readerZone)} ${event.timeIn(readerZone)}',
     ),
-    ListColumn<EventResponse>(
-      key: 'description',
-      label: 'Description',
-      flex: 3,
-      text: (event) => event.description ?? '',
-    ),
+    if (!isTrash)
+      ListColumn<EventResponse>(
+        key: 'description',
+        label: 'Description',
+        flex: 3,
+        text: (event) => event.description ?? '',
+      ),
     if (showOrganization)
       ListColumn<EventResponse>(
         key: 'organization',
@@ -417,17 +435,38 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       text: (event) => event.customer?.name ?? 'N/A',
     ),
     ListColumn<EventResponse>(
-      key: 'rsvp',
-      label: 'RSVP',
-      flex: 3,
-      render: (context, event) => _RsvpCell(
-        event: event,
-        currentUserId: currentUserId,
-        onRsvp: (availability) => unawaited(_rsvp(event, availability)),
-        enabled: canJoin(event),
-        disabledMessage: disabledMessage(event),
-      ),
+      key: 'location',
+      label: 'Location',
+      flex: 2,
+      text: (event) => event.location ?? '',
     ),
+    if (isTrash)
+      ListColumn<EventResponse>(
+        key: 'deletedAt',
+        label: 'Deleted At',
+        flex: 2,
+        text: (event) => event.deletedAt ?? '',
+      ),
+    if (isTrash)
+      ListColumn<EventResponse>(
+        key: 'deletedBy',
+        label: 'Deleted By',
+        flex: 2,
+        text: (event) => event.deletedByDisplayName ?? '',
+      ),
+    if (!isTrash)
+      ListColumn<EventResponse>(
+        key: 'rsvp',
+        label: 'RSVP',
+        flex: 3,
+        render: (context, event) => _RsvpCell(
+          event: event,
+          currentUserId: currentUserId,
+          onRsvp: (availability) => unawaited(_rsvp(event, availability)),
+          enabled: canJoin(event),
+          disabledMessage: disabledMessage(event),
+        ),
+      ),
   ];
 
   @override
@@ -537,6 +576,29 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 ],
               ),
             ],
+            if (canManage || canManageGlobal) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Show:'),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'active', label: Text('Active')),
+                      ButtonSegment(value: 'deleted', label: Text('Trash')),
+                    ],
+                    selected: {_statusFilter},
+                    onSelectionChanged: (selection) {
+                      _setStateAndReplace(() {
+                        _statusFilter = selection.first;
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ],
             if (actionError != null) ...[
               const SizedBox(height: 16),
               ErrorDisplay.fromException(actionError),
@@ -551,6 +613,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 currentUserId,
                 readerZone,
                 showOrganization: isAllOrganizations,
+                isTrash: _statusFilter == 'deleted',
                 canJoin: (event) {
                   if (event.isRsvpClosed) return false;
                   if (!canAssignSelf || currentUserId == null) return false;
@@ -589,7 +652,9 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 },
               ),
               idOf: (event) => event.eventId,
-              emptyMessage: 'No events found.',
+              emptyMessage: _statusFilter == 'deleted'
+                  ? 'No deleted events found.'
+                  : 'No events found.',
               // The event table is compact enough to stay tabular below the global
               // desktop breakpoint.
               tableMinWidth: 800,
@@ -597,21 +662,30 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               sortBy: _sortBy,
               sortOrder: _sortOrder,
               onSort: _onSort,
-              actions: canManage
-                  ? (context, event) => [
-                      ListRowAction(
-                        icon: Icons.edit,
-                        label: 'Edit',
-                        onPressed: () =>
-                            context.go(AppRoutes.eventEditPath(event.eventId)),
-                      ),
-                      ListRowAction(
-                        icon: Icons.delete,
-                        label: 'Delete',
-                        isDestructive: true,
-                        onPressed: () => unawaited(_confirmDelete(event)),
-                      ),
-                    ]
+              actions: (canManage || canManageGlobal)
+                  ? (context, event) => _statusFilter == 'deleted'
+                        ? [
+                            ListRowAction(
+                              icon: Icons.restore,
+                              label: 'Restore',
+                              onPressed: () => unawaited(_restoreEvent(event)),
+                            ),
+                          ]
+                        : [
+                            ListRowAction(
+                              icon: Icons.edit,
+                              label: 'Edit',
+                              onPressed: () => context.go(
+                                AppRoutes.eventEditPath(event.eventId),
+                              ),
+                            ),
+                            ListRowAction(
+                              icon: Icons.delete,
+                              label: 'Delete',
+                              isDestructive: true,
+                              onPressed: () => unawaited(_confirmDelete(event)),
+                            ),
+                          ]
                   : null,
             ),
           ],

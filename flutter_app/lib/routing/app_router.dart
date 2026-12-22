@@ -53,6 +53,7 @@ abstract final class AppRoutes {
     String? sortOrder,
     int? customerId,
     int? inventoryId,
+    String? status,
   }) {
     final uri = Uri(
       path: eventList,
@@ -64,6 +65,7 @@ abstract final class AppRoutes {
         if (sortOrder != null && sortOrder.isNotEmpty) 'sortOrder': sortOrder,
         if (customerId != null) 'customerId': '$customerId',
         if (inventoryId != null) 'inventoryId': '$inventoryId',
+        if (status != null && status.isNotEmpty) 'status': status,
       },
     );
     return uri.toString();
@@ -390,6 +392,12 @@ List<RouteBase> _shellRoutes(Ref ref) => [
           : null,
       initialCustomerId: int.tryParse(qp['customerId'] ?? ''),
       initialInventoryId: int.tryParse(qp['inventoryId'] ?? ''),
+      initialStatus:
+          qp['status'] == 'deleted' ||
+              qp['status'] == 'active' ||
+              qp['status'] == 'all'
+          ? qp['status']
+          : null,
     );
   }),
   _guarded(ref, AppRoutes.eventCreate, [

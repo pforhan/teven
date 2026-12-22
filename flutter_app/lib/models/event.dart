@@ -42,6 +42,8 @@ abstract class EventResponse with _$EventResponse {
     @Default(false) bool openInvitation,
     @Default(true) bool openVisibility,
     @Default(0) int numberOfStaffNeeded,
+    String? deletedAt,
+    String? deletedByDisplayName,
   }) = _EventResponse;
 
   const EventResponse._();

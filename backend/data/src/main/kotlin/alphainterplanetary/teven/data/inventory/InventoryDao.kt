@@ -50,8 +50,9 @@ class InventoryDao(private val clock: Clock) {
     )
 
   private fun eventsFor(inventoryId: Int): List<EventSummaryResponse> =
-    EventInventory.selectAll()
-      .where { EventInventory.inventoryItemId eq inventoryId }
+    (EventInventory innerJoin Events)
+      .select(EventInventory.eventId, EventInventory.quantity)
+      .where { (EventInventory.inventoryItemId eq inventoryId) and Events.deletedAt.isNull() }
       .map { EventSummaryResponse(it[EventInventory.eventId], "", it[EventInventory.quantity]) }
 
   private fun toInventoryItemDetailResponse(row: ResultRow): InventoryItemResponse {
@@ -142,9 +143,9 @@ class InventoryDao(private val clock: Clock) {
       emptyMap()
     } else {
       val countExpr = Count(EventInventory.eventId)
-      EventInventory
+      (EventInventory innerJoin Events)
         .select(EventInventory.inventoryItemId, countExpr)
-        .where { EventInventory.inventoryItemId inList ids }
+        .where { (EventInventory.inventoryItemId inList ids) and Events.deletedAt.isNull() }
         .groupBy(EventInventory.inventoryItemId)
         .associate { it[EventInventory.inventoryItemId] to it[countExpr].toInt() }
     }

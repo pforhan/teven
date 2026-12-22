@@ -74,6 +74,21 @@ fun Route.eventRoutes() {
           call.respond(HttpStatusCode.NotFound, failure("Event not found"))
         }
       }
+
+      post("{event_id}/restore") {
+        val authContext = requireAuthContext()
+        val eventId = call.parameters["event_id"]?.toIntOrNull()
+        if (eventId == null) {
+          call.respond(HttpStatusCode.BadRequest, failure("Invalid event ID"))
+          return@post
+        }
+        val restored = eventService.restoreEvent(authContext, eventId)
+        if (restored != null) {
+          call.respond(HttpStatusCode.OK, success(restored))
+        } else {
+          call.respond(HttpStatusCode.NotFound, failure("Event not found"))
+        }
+      }
     }
 
     // View Events
@@ -91,6 +106,7 @@ fun Route.eventRoutes() {
         val organizationId = call.request.queryParameters["organizationId"]?.toIntOrNull()
         val customerId = call.request.queryParameters["customerId"]?.toIntOrNull()
         val inventoryId = call.request.queryParameters["inventoryId"]?.toIntOrNull()
+        val status = call.request.queryParameters["status"]
 
         val events = eventService.getEvents(
           authContext = authContext,
@@ -105,6 +121,7 @@ fun Route.eventRoutes() {
           timezone = timezone,
           customerId = customerId,
           inventoryId = inventoryId,
+          status = status,
         )
         call.respond(HttpStatusCode.OK, success(events))
       }

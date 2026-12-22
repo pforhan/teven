@@ -21,6 +21,7 @@ object Events : Table() {
   val openVisibility = bool("open_visibility").default(true)
   val numberOfStaffNeeded = integer("number_of_staff_needed")
   val durationMinutes = integer("duration_minutes").default(120)
+  val deletedAt = timestampWithTimeZone("deleted_at").nullable()
 
   override val primaryKey = PrimaryKey(id)
 }

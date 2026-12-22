@@ -8,9 +8,13 @@ import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.event.EventDao
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.data.customer.CustomerDao
+import alphainterplanetary.teven.data.event.EventStatusFilter
 import alphainterplanetary.teven.data.inventory.InventoryDao
 import alphainterplanetary.teven.data.user.UserDao
+import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
 import java.time.Duration
 import java.time.Instant
@@ -25,6 +29,7 @@ class EventService(
   private val customerDao: CustomerDao,
   private val inventoryDao: InventoryDao,
   private val userDao: UserDao,
+  private val auditService: AuditService,
 ) {
   suspend fun createEvent(
     authContext: AuthContext,
@@ -66,11 +71,26 @@ class EventService(
     timezone: String?,
     customerId: Int? = null,
     inventoryId: Int? = null,
+    status: String? = null,
   ): PaginatedResponse<EventResponse> {
+    val requestedStatus = parseStatus(status)
+    val canManageAll = authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL)
+    val canManageOrg = authContext.hasPermission(Permission.MANAGE_EVENTS_ORGANIZATION)
+    val canManageAny = canManageAll || canManageOrg
+    if (requestedStatus != EventStatusFilter.ACTIVE && !canManageAny) {
+      throw IllegalAccessException("User not authorized to view deleted events")
+    }
+
     val organizationIdToUse = if (authContext.hasPermission(Permission.VIEW_EVENTS_GLOBAL)) {
       organizationId
     } else {
       authContext.organizationId
+    }
+    if (requestedStatus != EventStatusFilter.ACTIVE && !canManageAll) {
+      // Org-scoped managers only see trash for their own org.
+      if (organizationIdToUse != authContext.organizationId) {
+        throw IllegalAccessException("User not authorized to view deleted events for other organizations")
+      }
     }
 
     validateCustomerFilter(authContext, customerId, organizationIdToUse)
@@ -82,11 +102,9 @@ class EventService(
     val endExclusiveInstant =
         endDate?.let { LocalDate.parse(it).plusDays(1).atStartOfDay(ZoneId.of(zone)).toInstant() }
 
-    val canManageAll = authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL)
-    val canManageOrg = authContext.hasPermission(Permission.MANAGE_EVENTS_ORGANIZATION)
     val restrictToOpenOrRsvp = !canManageAll
 
-    return eventDao.getEvents(
+    val result = eventDao.getEvents(
       organizationId = organizationIdToUse,
       customerId = customerId,
       inventoryId = inventoryId,
@@ -100,11 +118,16 @@ class EventService(
       visibilityUserId = authContext.userId,
       visibilityRestrictToOpenOrRsvp = restrictToOpenOrRsvp,
       visibilityManagedOrganizationId = if (canManageOrg) authContext.organizationId else null,
+      status = requestedStatus,
     )
+    return enrichDeletedBy(result)
   }
 
   suspend fun getEventById(authContext: AuthContext, eventId: Int): EventResponse? {
     val event = eventDao.getEventById(eventId) ?: return null
+    if (event.deletedAt != null) {
+      return if (canManageEvent(authContext, event)) enrichDeletedBy(event) else null
+    }
     return if (canViewEvent(authContext, event)) event else null
   }
 
@@ -115,6 +138,10 @@ class EventService(
   ): EventResponse? {
     val event = eventDao.getEventById(eventId)
       ?: return null // Event not found
+
+    if (event.deletedAt != null) {
+      throw BadRequestException("Event has been deleted")
+    }
 
     if (!authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) && event.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to update events outside their organization")
@@ -174,13 +201,42 @@ class EventService(
   }
 
   suspend fun deleteEvent(authContext: AuthContext, eventId: Int): Boolean {
-    val event = eventDao.getEventById(eventId)
-      ?: return false // Event not found
+    val event = eventDao.getEventById(eventId) ?: return false
 
     if (!authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) && event.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to delete events outside their organization")
     }
-    return eventDao.deleteEvent(eventId)
+    if (event.deletedAt != null) return true
+    val deleted = eventDao.deleteEvent(eventId)
+    if (deleted) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = event.organization.organizationId,
+        entityType = AuditEntityType.EVENT,
+        entityId = eventId,
+        action = AuditAction.DELETE,
+      )
+    }
+    return deleted
+  }
+
+  suspend fun restoreEvent(authContext: AuthContext, eventId: Int): EventResponse? {
+    val event = eventDao.getEventById(eventId) ?: return null
+
+    if (!authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) && event.organization.organizationId != authContext.organizationId) {
+      throw IllegalAccessException("User not authorized to restore events outside their organization")
+    }
+    if (event.deletedAt == null) return enrichDeletedBy(event)
+    val restored = eventDao.restoreEvent(eventId)
+    if (!restored) return enrichDeletedBy(eventDao.getEventById(eventId) ?: return null)
+    auditService.record(
+      authContext = authContext,
+      organizationId = event.organization.organizationId,
+      entityType = AuditEntityType.EVENT,
+      entityId = eventId,
+      action = AuditAction.RESTORE,
+    )
+    return eventDao.getEventById(eventId)?.let { enrichDeletedBy(it) }
   }
 
   suspend fun rsvpToEvent(
@@ -191,6 +247,10 @@ class EventService(
   ): EventResponse {
     val event = eventDao.getEventById(eventId)
       ?: throw NoSuchElementException("Event not found")
+
+    if (event.deletedAt != null) {
+      throw BadRequestException("Event has been deleted")
+    }
 
     if (!canViewEvent(authContext, event)) {
       throw NoSuchElementException("Event not found")
@@ -256,6 +316,50 @@ class EventService(
   }
 
 
+
+  private fun parseStatus(status: String?): EventStatusFilter = when (status?.lowercase()) {
+    null, "", "active" -> EventStatusFilter.ACTIVE
+    "deleted" -> EventStatusFilter.DELETED
+    "all" -> EventStatusFilter.ALL
+    else -> throw BadRequestException("Invalid status filter: $status")
+  }
+
+  private suspend fun enrichDeletedBy(event: EventResponse): EventResponse {
+    if (event.deletedAt == null) return event
+    val actor = auditService.getLatestActorsForEntities(
+      entityType = AuditEntityType.EVENT,
+      entityIds = listOf(event.eventId),
+      action = AuditAction.DELETE,
+    )[event.eventId] ?: return event
+    return event.copy(
+      deletedByDisplayName = formatActorName(actor.actorDisplayName, actor.actorUsername, actor.actorDeleted),
+    )
+  }
+
+  private suspend fun enrichDeletedBy(
+    result: PaginatedResponse<EventResponse>,
+  ): PaginatedResponse<EventResponse> {
+    val deletedIds = result.items.filter { it.deletedAt != null }.map { it.eventId }
+    if (deletedIds.isEmpty()) return result
+    val actors = auditService.getLatestActorsForEntities(
+      entityType = AuditEntityType.EVENT,
+      entityIds = deletedIds,
+      action = AuditAction.DELETE,
+    )
+    return result.copy(
+      items = result.items.map { event ->
+        val actor = actors[event.eventId] ?: return@map event
+        event.copy(deletedByDisplayName = formatActorName(actor.actorDisplayName, actor.actorUsername, actor.actorDeleted))
+      },
+    )
+  }
+
+  private fun formatActorName(displayName: String?, username: String?, deleted: Boolean): String {
+    val base = displayName?.takeIf { it.isNotBlank() }
+      ?: username?.takeIf { it.isNotBlank() }
+      ?: "Unknown"
+    return if (deleted) "$base (deleted)" else base
+  }
 
   private suspend fun validateCustomerFilter(
     authContext: AuthContext,
