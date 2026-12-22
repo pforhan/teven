@@ -9,6 +9,7 @@ import alphainterplanetary.teven.core.service.UserService
 import alphainterplanetary.teven.core.user.DeleteInvitationStatus
 import alphainterplanetary.teven.core.user.Invitation
 import alphainterplanetary.teven.data.invitation.InvitationDao
+import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,9 +30,10 @@ class InvitationServiceTest {
   private val roleService: RoleService = mockk()
   private val userService: UserService = mockk()
   private val organizationService: OrganizationService = mockk()
+  private val auditService: AuditService = mockk(relaxed = true)
   private val clock: Clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
   private val invitationService =
-    InvitationService(invitationDao, roleService, userService, organizationService, clock)
+    InvitationService(invitationDao, roleService, userService, organizationService, auditService, clock)
 
   private fun invitation(expiringAt: Instant, note: String? = null): Invitation =
     Invitation(
@@ -110,15 +112,41 @@ class InvitationServiceTest {
   }
 
   @Test
-  fun `delete invitation should soft revoke and be idempotent`() = runBlocking {
+  fun `delete invitation should soft revoke and record audit`() = runBlocking {
     val authContext = AuthContext(userId = 7, organizationId = 1, permissions = emptySet())
     coEvery { invitationDao.hasOrganizationId(1, 1) } returns true
-    coEvery { invitationDao.revokeInvitation(1, 7) } returns true
+    coEvery { invitationDao.getInvitationById(1) } returns invitation(expiringAt = Instant.parse("2026-11-06T12:00:00Z"))
+    coEvery { invitationDao.revokeInvitation(1) } returns true
 
     val result = invitationService.deleteInvitation(1, authContext)
 
     assertEquals(DeleteInvitationStatus.SUCCESS, result)
-    coVerify(exactly = 1) { invitationDao.revokeInvitation(1, 7) }
+    coVerify(exactly = 1) { invitationDao.revokeInvitation(1) }
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.INVITATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.REVOKE,
+        details = any(),
+      )
+    }
+  }
+
+  @Test
+  fun `delete invitation should be idempotent when already revoked`() = runBlocking {
+    val authContext = AuthContext(userId = 7, organizationId = 1, permissions = emptySet())
+    coEvery { invitationDao.hasOrganizationId(1, 1) } returns true
+    coEvery { invitationDao.getInvitationById(1) } returns invitation(
+      expiringAt = Instant.parse("2026-11-06T12:00:00Z"),
+    ).copy(deletedAt = Instant.parse("2026-10-29T12:00:00Z"))
+
+    val result = invitationService.deleteInvitation(1, authContext)
+
+    assertEquals(DeleteInvitationStatus.SUCCESS, result)
+    coVerify(exactly = 0) { invitationDao.revokeInvitation(any()) }
+    coVerify(exactly = 0) { auditService.record(any(), any(), any(), any(), any(), any()) }
   }
 
 }

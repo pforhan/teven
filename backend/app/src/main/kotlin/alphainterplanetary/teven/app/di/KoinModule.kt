@@ -8,6 +8,7 @@ import alphainterplanetary.teven.core.service.AuthService
 import alphainterplanetary.teven.core.service.PermissionService
 import alphainterplanetary.teven.core.service.RoleService
 import alphainterplanetary.teven.core.service.UserService
+import alphainterplanetary.teven.data.audit.AuditDao
 import alphainterplanetary.teven.data.customer.CustomerDao
 import alphainterplanetary.teven.data.event.EventDao
 import alphainterplanetary.teven.data.inventory.InventoryDao
@@ -17,6 +18,7 @@ import alphainterplanetary.teven.data.role.RoleDao
 import alphainterplanetary.teven.data.user.StaffDetailsDao
 import alphainterplanetary.teven.data.user.UserDao
 import alphainterplanetary.teven.data.invitation.InvitationDao
+import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.customer.CustomerService
 import alphainterplanetary.teven.service.event.EventService
 import alphainterplanetary.teven.service.invitation.InvitationService
@@ -48,8 +50,10 @@ val appModule = module {
   single { OrganizationService(get(), get()) }
   single { CustomerDao() }
   single { CustomerService(get()) }
+  single { AuditDao(get()) }
+  single { AuditService(get()) }
   single { InvitationDao(get()) }
-  single { InvitationService(get(), get(), get(), get(), get()) }
+  single { InvitationService(get(), get(), get(), get(), get(), get()) }
   single {
     JwtConfig(
       secret = System.getenv("JWT_SECRET")

@@ -42,7 +42,6 @@ class InvitationDao(private val clock: Clock) {
     createdAt = row[Invitations.createdAt].toInstant(),
     note = row[Invitations.note],
     deletedAt = row[Invitations.deletedAt]?.toInstant(),
-    deletedByUserId = row[Invitations.deletedByUserId]?.value,
   )
 
   suspend fun createInvitation(
@@ -60,7 +59,6 @@ class InvitationDao(private val clock: Clock) {
       it[usedByUserId] = null
       it[Invitations.note] = note
       it[deletedAt] = null
-      it[deletedByUserId] = null
     }
     Invitation(
       id = result[Invitations.id].value,
@@ -74,7 +72,6 @@ class InvitationDao(private val clock: Clock) {
       createdAt = result[Invitations.createdAt].toInstant(),
       note = result[Invitations.note],
       deletedAt = null,
-      deletedByUserId = null,
     )
   }
 
@@ -139,10 +136,9 @@ class InvitationDao(private val clock: Clock) {
     query.map(::toInvitation)
   }
 
-  suspend fun revokeInvitation(invitationId: Int, deletedByUserId: Int): Boolean = dbQuery {
+  suspend fun revokeInvitation(invitationId: Int): Boolean = dbQuery {
     Invitations.update({ (Invitations.id eq invitationId) and activeCondition() }) {
       it[deletedAt] = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
-      it[Invitations.deletedByUserId] = deletedByUserId
     } > 0
   }
 

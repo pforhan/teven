@@ -107,4 +107,10 @@ enum class Permission {
   VIEW_REPORTS_ORGANIZATION,
   /** Allows a user to view and generate reports across all organizations. */
   VIEW_REPORTS_GLOBAL,
+
+  // Audit
+  /** Allows a user to view audit logs for their own organization. */
+  VIEW_AUDIT_ORGANIZATION,
+  /** Allows a user to view audit logs across all organizations. */
+  VIEW_AUDIT_GLOBAL,
 }

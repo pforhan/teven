@@ -14,6 +14,7 @@ import alphainterplanetary.teven.data.role.UserRoles
 import alphainterplanetary.teven.data.user.StaffDetails
 import alphainterplanetary.teven.data.user.UserOrganizations
 import alphainterplanetary.teven.data.user.Users
+import alphainterplanetary.teven.data.audit.AuditLogs
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.v1.core.Transaction
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -32,6 +33,7 @@ object DatabaseFactory {
 
     transaction {
       SchemaUtils.create(
+        AuditLogs,
         Customers,
         Events,
         EventInventory,
@@ -47,7 +49,7 @@ object DatabaseFactory {
         UserOrganizations,
         StaffDetails,
       )
-      SchemaUtils.createMissingTablesAndColumns(Events, Invitations, StaffDetails)
+      SchemaUtils.createMissingTablesAndColumns(AuditLogs, Events, Invitations, StaffDetails)
     }
   }
 }

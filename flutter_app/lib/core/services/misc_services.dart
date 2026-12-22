@@ -1,3 +1,5 @@
+import '../../models/audit.dart';
+import '../../models/common.dart';
 import '../../models/invitation.dart';
 import '../../models/report.dart';
 import '../../models/role.dart';
@@ -128,6 +130,39 @@ class ReportService {
               InventoryUsageReportResponse.fromJson(e as Map<String, dynamic>),
         )
         .toList(),
+  );
+}
+
+/// Audit log access (shared, append-only action history).
+class AuditService {
+  const AuditService(this._client);
+
+  final ApiClient _client;
+
+  Future<PaginatedResponse<AuditLogEntryResponse>> getAuditLogs({
+    required int organizationId,
+    String? entityType,
+    int? entityId,
+    String? action,
+    int? limit,
+    int? offset,
+  }) => _client.get<PaginatedResponse<AuditLogEntryResponse>>(
+    '/api/audit',
+    query: {
+      'organizationId': organizationId,
+      'entityType': entityType,
+      'entityId': entityId,
+      'action': action,
+      'limit': limit,
+      'offset': offset,
+    },
+    decode: (json) {
+      final map = json! as Map<String, dynamic>;
+      return PaginatedResponse<AuditLogEntryResponse>.fromJson(
+        map,
+        (e) => AuditLogEntryResponse.fromJson(e as Map<String, dynamic>),
+      );
+    },
   );
 }
 

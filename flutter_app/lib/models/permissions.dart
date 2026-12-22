@@ -71,6 +71,12 @@ enum Permission {
   viewReportsOrganization('VIEW_REPORTS_ORGANIZATION'),
   viewReportsGlobal('VIEW_REPORTS_GLOBAL'),
 
+  /// Allows viewing audit logs for the caller's own organization.
+  viewAuditOrganization('VIEW_AUDIT_ORGANIZATION'),
+
+  /// Allows viewing audit logs across all organizations.
+  viewAuditGlobal('VIEW_AUDIT_GLOBAL'),
+
   /// The organization-scoped counterpart to `MANAGE_ORGANIZATIONS_GLOBAL` — the
   /// permission an Organizer holds to manage their own organization, today
   /// setting its home time zone. The server scopes it to the caller's own

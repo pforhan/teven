@@ -14,7 +14,6 @@ data class Invitation(
   val createdAt: Instant,
   val note: String?,
   val deletedAt: Instant? = null,
-  val deletedByUserId: Int? = null,
 )
 
 enum class DeleteInvitationStatus {

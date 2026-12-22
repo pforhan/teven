@@ -77,6 +77,10 @@ final reportServiceProvider = Provider<ReportService>(
   (ref) => ReportService(ref.watch(apiClientProvider)),
 );
 
+final auditServiceProvider = Provider<AuditService>(
+  (ref) => AuditService(ref.watch(apiClientProvider)),
+);
+
 final roleServiceProvider = Provider<RoleService>(
   (ref) => RoleService(ref.watch(apiClientProvider)),
 );

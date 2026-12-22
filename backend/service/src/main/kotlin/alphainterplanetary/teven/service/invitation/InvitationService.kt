@@ -3,6 +3,8 @@ package alphainterplanetary.teven.service.invitation
 import alphainterplanetary.teven.api.model.invitation.AcceptInvitationRequest
 import alphainterplanetary.teven.api.model.invitation.InvitationResponse
 import alphainterplanetary.teven.api.model.invitation.ValidateInvitationResponse
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.Permission.MANAGE_INVITATIONS_GLOBAL
 import alphainterplanetary.teven.core.service.RoleService
@@ -15,6 +17,7 @@ import alphainterplanetary.teven.core.user.DeleteInvitationStatus.SUCCESS
 import alphainterplanetary.teven.core.user.Invitation
 import alphainterplanetary.teven.data.invitation.InvitationDao
 import alphainterplanetary.teven.data.invitation.InvitationStatusFilter
+import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
 import java.time.Clock
 import java.time.Duration
@@ -26,6 +29,7 @@ class InvitationService(
   private val roleService: RoleService,
   private val userService: UserService,
   private val organizationService: OrganizationService,
+  private val auditService: AuditService,
   private val clock: Clock,
 ) {
 
@@ -138,14 +142,25 @@ class InvitationService(
     invitationId: Int,
     authContext: AuthContext,
   ): DeleteInvitationStatus {
-    if (!authContext.hasPermission(MANAGE_INVITATIONS_GLOBAL) &&
-      !invitationDao.hasOrganizationId(invitationId, authContext.organizationId)
-    ) {
+    val isGlobal = authContext.hasPermission(MANAGE_INVITATIONS_GLOBAL)
+    if (!isGlobal && !invitationDao.hasOrganizationId(invitationId, authContext.organizationId)) {
       return FORBIDDEN
     }
-    if (invitationDao.revokeInvitation(invitationId, authContext.userId)) return SUCCESS
     val invitation = invitationDao.getInvitationById(invitationId) ?: return NOT_FOUND
-    return if (invitation.deletedAt != null) SUCCESS else NOT_FOUND
+    if (!isGlobal && invitation.organizationId != authContext.organizationId) {
+      return FORBIDDEN
+    }
+    if (invitation.deletedAt != null) return SUCCESS
+    if (!invitationDao.revokeInvitation(invitationId)) return NOT_FOUND
+    auditService.record(
+      authContext = authContext,
+      organizationId = invitation.organizationId,
+      entityType = AuditEntityType.INVITATION,
+      entityId = invitationId,
+      action = AuditAction.REVOKE,
+      details = """{"roleId":${invitation.roleId},"organizationId":${invitation.organizationId}}""",
+    )
+    return SUCCESS
   }
 
 
