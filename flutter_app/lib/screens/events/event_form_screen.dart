@@ -232,6 +232,15 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           .read(eventServiceProvider)
           .getEvent(widget.eventId!);
       if (!mounted) return;
+      if (event.deletedAt != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Event has been deleted.')),
+          );
+        context.go(AppRoutes.eventListPath(status: 'deleted'));
+        return;
+      }
       final wallClock = event.wallClockIn(event.timezone);
       final hh = wallClock.hour.toString().padLeft(2, '0');
       final mm = wallClock.minute.toString().padLeft(2, '0');
