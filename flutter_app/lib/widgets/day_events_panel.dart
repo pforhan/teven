@@ -63,6 +63,7 @@ class DayEventsPanel extends ConsumerStatefulWidget {
     this.organizationName,
     this.eventDetailsBackToDay,
     this.eventDetailsBackToWeek,
+    this.noOtherEventsMessage,
   });
 
   /// The day, as `YYYY-MM-DD`.
@@ -117,6 +118,12 @@ class DayEventsPanel extends ConsumerStatefulWidget {
   /// When set, event rows open details with a week-back context so the details
   /// screen can return to that week view.
   final String? eventDetailsBackToWeek;
+
+  /// Message shown instead of [marker] when there are no other events.
+  ///
+  /// Used by event details to avoid showing a lone "This event" marker as if it
+  /// were another event on the day.
+  final String? noOtherEventsMessage;
 
   @override
   ConsumerState<DayEventsPanel> createState() => _DayEventsPanelState();
@@ -308,7 +315,13 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
       if (marker != null) _MarkerEntry(marker),
     ]..sort((a, b) => a.instant.compareTo(b.instant));
 
-    final hasContent = rows.isNotEmpty || _error != null;
+    final onlyMarkerNoOtherEvents =
+        events.isEmpty &&
+        rows.length == 1 &&
+        rows.first is _MarkerEntry &&
+        widget.noOtherEventsMessage != null;
+    final hasContent =
+        (rows.isNotEmpty && !onlyMarkerNoOtherEvents) || _error != null;
     final showBlockingLoader = _loading && !hasContent;
     final showBar = _showLoadingBar && _loading;
     final showOrganization = widget.organizationId == null;
@@ -365,9 +378,11 @@ class _DayEventsPanelState extends ConsumerState<DayEventsPanel> {
             const _LoadingBody()
           else if (_error != null)
             ErrorDisplay.fromException(_error!)
-          else if (rows.isEmpty)
+          else if (rows.isEmpty || onlyMarkerNoOtherEvents)
             Text(
-              'No events scheduled for this day.',
+              onlyMarkerNoOtherEvents
+                  ? widget.noOtherEventsMessage!
+                  : 'No events scheduled for this day.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.secondary,
               ),

@@ -4482,3 +4482,21 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Flutter.** `InventoryItemResponse` gained `deletedAt`; inventory service gained `restoreInventoryItem()`. The inventory list now has Active/Deactivated/All filtering for authorized viewers/managers, shows status, deactivates instead of hard-delete, and restores deactivated items. Inventory details hide Edit and show a deactivated badge for deactivated items; the edit form blocks deactivated records with a restore-first message. Existing inventory list/detail tests were updated for the deactivate flow.
 
 **Verified:** `./teven verify-backend`; `cd flutter_app && dart format lib/models/inventory.dart lib/core/services/crud_services.dart lib/screens/inventory/inventory_list_screen.dart lib/screens/inventory/inventory_details_screen.dart lib/screens/inventory/inventory_form_screen.dart lib/providers/inventory_list.dart`; `cd flutter_app && flutter test test/inventory_list_screen_test.dart test/inventory_details_screen_test.dart`.
+
+---
+
+### 2026-12-21 — 10.69 and 10.71: event details "No other events" and calendar tap behavior
+
+**Implemented task 10.69.** Event details no longer shows a lone "This event" marker in the other-events panel when there are no other events on that day.
+
+**Flutter.** `flutter_app/lib/widgets/day_events_panel.dart` gained an optional `noOtherEventsMessage`. When it is set and the fetched day has no other events after excluding the current event, the panel shows that message instead of rendering only the current-event marker row. `EventDetailsScreen` and the event create/edit form sidebars pass `"No other events"`, so a lone current/new-event marker is not shown as another event.
+
+**Tests.** Added `day_events_panel_test.dart` coverage for the marker-only message case and for the case where other events are present alongside the marker.
+
+**Implemented task 10.71.** Month calendar blank-day taps no longer show the create/view popup for users who cannot create events, and week-view empty space is no longer tappable.
+
+**Flutter.** `EventCalendarScreen._onDaySelected` now checks `MANAGE_EVENTS_ORGANIZATION`: users with the permission still see the day-actions popup; users without it go directly to the day view. `EventTimelineGrid` no longer attaches a create-event tap handler to empty hour slots on the week view, preventing the unauthorized route-guard redirect symptom described in the task.
+
+**Tests.** Added `event_calendar_screen_test.dart` coverage for the no-create-permission day-tap path (direct to day view, no dialog).
+
+**Verified:** targeted Flutter tests for `day_events_panel_test.dart`, `event_details_screen_test.dart`, `event_calendar_screen_test.dart`, and `event_week_screen_test.dart` passed; `dart format --output=none --set-exit-if-changed .` passed; full `flutter test` passed except the pre-existing `golden/calendar_month_grid_golden_test.dart` image mismatch in this environment (no rendering changes were made by these fixes). `flutter analyze` reports only the pre-existing project-wide `package:flutter/material.dart` deprecation infos.

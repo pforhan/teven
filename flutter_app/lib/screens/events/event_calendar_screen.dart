@@ -140,6 +140,13 @@ class _EventCalendarScreenState extends ConsumerState<EventCalendarScreen> {
   /// A day cell's blank space was tapped.
   void _onDaySelected(DateTime day, DateTime focusedDay) {
     _syncFocusedMonth(focusedDay);
+    final canCreate = ref
+        .read(permissionGateProvider)
+        .has(Permission.manageEventsOrganization);
+    if (!canCreate) {
+      context.go(AppRoutes.eventDayUrlForDay(day));
+      return;
+    }
     unawaited(_showDayActions(day));
   }
 

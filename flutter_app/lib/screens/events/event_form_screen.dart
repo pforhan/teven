@@ -1345,6 +1345,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
               queryTimezone: _eventZone,
               marker: marker,
               interactive: false,
+              noOtherEventsMessage: 'No other events',
             );
 
             if (wide) {

@@ -746,6 +746,27 @@ void main() {
       );
     });
 
+    testWidgets(
+      'tapping blank space jumps to day view when user cannot create events',
+      (tester) async {
+        final container = await openCalendar(
+          tester,
+          calendarAdapter(permissions: const [viewEvents]),
+        );
+        final today = DateTime.now().toUtc();
+        final target = today.day == 15
+            ? DateTime(today.year, today.month, 16)
+            : DateTime(today.year, today.month, 15);
+
+        await tester.tap(dayCell(target));
+        await tester.pump();
+        await settleRequests(tester);
+
+        expect(currentLocation(container), AppRoutes.eventDayUrlForDay(target));
+        expect(find.byType(SimpleDialog), findsNothing);
+      },
+    );
+
     testWidgets('day actions popup can open the day view', (tester) async {
       final container = await openCalendar(tester, calendarAdapter());
       final today = DateTime.now().toUtc();

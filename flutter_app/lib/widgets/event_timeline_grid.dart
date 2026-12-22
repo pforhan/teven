@@ -1,5 +1,3 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +11,6 @@ import '../models/event.dart';
 import '../models/permissions.dart';
 import '../providers/auth_controller.dart';
 import '../routing/app_router.dart';
-import 'create_event_button.dart';
 import 'error_display.dart';
 
 /// Time window options for the timeline grid.
@@ -565,23 +562,18 @@ class _DayColumn extends ConsumerWidget {
       ),
       child: Stack(
         children: [
-          // Hour grid lines and tap targets for creating an event.
+          // Hour grid lines. Empty space is intentionally not interactive on the
+          // week view.
           for (var hour = startHour; hour < endHour; hour++)
             Positioned(
               top: (hour - startHour) * hourHeight,
               left: 0,
               right: 0,
               height: hourHeight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => unawaited(
-                  CreateEventButton.createForDay(context, ref, day),
-                ),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: TevenTheme.calendarGridline),
-                    ),
+              child: Container(
+                decoration: const BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: TevenTheme.calendarGridline),
                   ),
                 ),
               ),

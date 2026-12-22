@@ -30,6 +30,8 @@ void main() {
     String date = '2026-10-24',
     String organizationId = '7',
     String? excludeEventId,
+    DayEventsPanelMarker? marker,
+    String? noOtherEventsMessage,
     bool settle = true,
     ValueNotifier<String>? day,
     void Function(int eventId)? onOpen,
@@ -53,6 +55,8 @@ void main() {
                 date: value,
                 organizationId: organizationId,
                 excludeEventId: excludeEventId,
+                marker: marker,
+                noOtherEventsMessage: noOtherEventsMessage,
               ),
             ),
           ),
@@ -469,6 +473,51 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(opened, 42);
+    });
+  });
+
+  group('marker only', () {
+    testWidgets('shows "No other events" when only this event is on the day', (
+      tester,
+    ) async {
+      await pumpPanel(
+        tester,
+        adapter: eventsAdapter(events: [eventJson(id: 1, title: 'This one')]),
+        excludeEventId: '1',
+        marker: DayEventsPanelMarker(
+          instant: DateTime.utc(2026, 10, 24, 10),
+          label: 'This event',
+        ),
+        noOtherEventsMessage: 'No other events',
+      );
+
+      expect(find.text('No other events'), findsOneWidget);
+      expect(find.text('This event'), findsNothing);
+      expect(find.text('No events scheduled for this day.'), findsNothing);
+    });
+
+    testWidgets('still shows the marker when there are other events too', (
+      tester,
+    ) async {
+      await pumpPanel(
+        tester,
+        adapter: eventsAdapter(
+          events: [
+            eventJson(id: 1, title: 'This one'),
+            eventJson(id: 2, title: 'Other one'),
+          ],
+        ),
+        excludeEventId: '1',
+        marker: DayEventsPanelMarker(
+          instant: DateTime.utc(2026, 10, 24, 10),
+          label: 'This event',
+        ),
+        noOtherEventsMessage: 'No other events',
+      );
+
+      expect(find.text('No other events'), findsNothing);
+      expect(find.text('This event'), findsOneWidget);
+      expect(find.text('Other one'), findsOneWidget);
     });
   });
 }

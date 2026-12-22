@@ -1062,6 +1062,7 @@ class _Sidebar extends ConsumerWidget {
           ),
           eventDetailsBackToDay: backToDay,
           eventDetailsBackToWeek: backToWeek,
+          noOtherEventsMessage: 'No other events',
         ),
         if (availability != null && !availabilityBeforeOtherEvents) ...[
           const SizedBox(height: 16),
