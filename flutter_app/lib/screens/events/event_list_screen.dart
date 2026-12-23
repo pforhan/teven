@@ -385,7 +385,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
     int? currentUserId,
     String readerZone, {
     required bool showOrganization,
-    required bool isTrash,
+    required bool showDeletedColumns,
     required bool Function(EventResponse) canJoin,
     required String? Function(EventResponse) disabledMessage,
   }) => [
@@ -393,7 +393,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       key: 'title',
       label: 'Title',
       sortable: true,
-      render: (context, event) => isTrash
+      render: (context, event) => event.deletedAt != null
           ? Text(event.title)
           : RecordLinkButton(
               label: event.title,
@@ -409,7 +409,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       text: (event) =>
           '${event.dateIn(readerZone)} ${event.timeIn(readerZone)}',
     ),
-    if (!isTrash)
+    if (!showDeletedColumns)
       ListColumn<EventResponse>(
         key: 'description',
         label: 'Description',
@@ -443,21 +443,21 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
       flex: 2,
       text: (event) => event.location ?? '',
     ),
-    if (isTrash)
+    if (showDeletedColumns)
       ListColumn<EventResponse>(
         key: 'deletedAt',
         label: 'Deleted At',
         flex: 2,
         text: (event) => event.deletedAt ?? '',
       ),
-    if (isTrash)
+    if (showDeletedColumns)
       ListColumn<EventResponse>(
         key: 'deletedBy',
         label: 'Deleted By',
         flex: 2,
         text: (event) => event.deletedByDisplayName ?? '',
       ),
-    if (!isTrash)
+    if (!showDeletedColumns)
       ListColumn<EventResponse>(
         key: 'rsvp',
         label: 'RSVP',
@@ -581,25 +581,22 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
             ],
             if (canManage || canManageGlobal) ...[
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Show:'),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'active', label: Text('Active')),
-                      ButtonSegment(value: 'deleted', label: Text('Trash')),
-                    ],
-                    selected: {_statusFilter},
-                    onSelectionChanged: (selection) {
-                      _setStateAndReplace(() {
-                        _statusFilter = selection.first;
-                      });
-                    },
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'active', label: Text('Active')),
+                    ButtonSegment(value: 'deleted', label: Text('Trash')),
+                    ButtonSegment(value: 'all', label: Text('All')),
+                  ],
+                  selected: {_statusFilter},
+                  onSelectionChanged: (selection) {
+                    _setStateAndReplace(() {
+                      _statusFilter = selection.first;
+                    });
+                  },
+                ),
               ),
             ],
             if (actionError != null) ...[
@@ -616,7 +613,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
                 currentUserId,
                 readerZone,
                 showOrganization: isAllOrganizations,
-                isTrash: _statusFilter == 'deleted',
+                showDeletedColumns: _statusFilter != 'active',
                 canJoin: (event) {
                   if (event.isRsvpClosed) return false;
                   if (!canAssignSelf || currentUserId == null) return false;
@@ -657,6 +654,8 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               idOf: (event) => event.eventId,
               emptyMessage: _statusFilter == 'deleted'
                   ? 'No deleted events found.'
+                  : _statusFilter == 'all'
+                  ? 'No events found.'
                   : 'No events found.',
               // The event table is compact enough to stay tabular below the global
               // desktop breakpoint.
@@ -666,7 +665,7 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
               sortOrder: _sortOrder,
               onSort: _onSort,
               actions: (canManage || canManageGlobal)
-                  ? (context, event) => _statusFilter == 'deleted'
+                  ? (context, event) => event.deletedAt != null
                         ? [
                             ListRowAction(
                               icon: Icons.restore,

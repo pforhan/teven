@@ -204,7 +204,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
           _stopRefreshingBar();
         });
         if (mounted) {
-          context.go(AppRoutes.eventListPath(status: 'deleted'));
+          _goToDeletedEventDestination();
         }
         return;
       }
@@ -291,7 +291,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       setState(() => _submitting = false);
       _showRsvpSnackBar(error.message, isError: true);
       if (error.message.toLowerCase().contains('deleted')) {
-        context.go(AppRoutes.eventListPath(status: 'deleted'));
+        _goToDeletedEventDestination();
       }
     }
   }
@@ -305,6 +305,42 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
           backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
         ),
       );
+  }
+
+  void _goToDeletedEventDestination() {
+    final gate = ref.read(permissionGateProvider);
+    final event = _event;
+    final canManage =
+        event != null &&
+        (gate.has(Permission.manageEventsGlobal) ||
+            (gate.has(Permission.manageEventsOrganization) &&
+                event.organization.organizationId ==
+                    ref
+                        .read(userContextProvider)
+                        ?.user
+                        .organization
+                        .organizationId));
+    if (canManage) {
+      context.go(AppRoutes.eventListPath(status: 'deleted'));
+      return;
+    }
+    final backToDay = widget.backToDay;
+    if (backToDay != null && backToDay.isNotEmpty) {
+      context.go('${AppRoutes.eventDay}?date=$backToDay');
+      return;
+    }
+    final backToWeek = widget.backToWeek;
+    if (backToWeek != null && backToWeek.isNotEmpty) {
+      context.go(AppRoutes.eventWeekUrlForDay(DateTime.parse(backToWeek)));
+      return;
+    }
+    if (event != null) {
+      final readerZone =
+          ref.read(timeZoneControllerProvider).value?.effectiveZone ?? 'UTC';
+      context.go('${AppRoutes.eventDay}?date=${event.dateIn(readerZone)}');
+      return;
+    }
+    context.go(AppRoutes.events);
   }
 
   Future<void> _editStaffing(EventResponse event) async {
@@ -362,7 +398,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       setState(() => _submitting = false);
       _showRsvpSnackBar(error.message, isError: true);
       if (error.message.toLowerCase().contains('deleted')) {
-        context.go(AppRoutes.eventListPath(status: 'deleted'));
+        _goToDeletedEventDestination();
       }
     }
   }
@@ -380,8 +416,8 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       context,
       title: 'Delete event',
       message:
-          'Are you sure you want to delete "${event.title}"? This cannot be '
-          'undone.',
+          'Are you sure you want to delete "${event.title}"? It will be moved '
+          'to the trash and can be restored later.',
     );
     if (!confirmed || !mounted) return;
 
