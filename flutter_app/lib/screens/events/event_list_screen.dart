@@ -330,9 +330,29 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
 
   Future<void> _restoreEvent(EventResponse event) async {
     try {
-      await ref.read(eventServiceProvider).restoreEvent(event.eventId);
+      final restored = await ref
+          .read(eventServiceProvider)
+          .restoreEvent(event.eventId);
       await ref.read(eventListProvider(_query!).notifier).reload();
-      if (mounted) setState(() => _actionError = null);
+      if (!mounted) return;
+      setState(() => _actionError = null);
+      final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+      if (restored.conflicts.isEmpty) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Event "${event.title}" restored.')),
+        );
+      } else {
+        final details = restored.conflicts.map((c) => c.message).join(' ');
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Event "${event.title}" restored with conflicts: $details',
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _actionError = error);
     }
@@ -353,12 +373,38 @@ class _EventListScreenState extends ConsumerState<EventListScreen> {
           .replaceItemWhere((e) => e.eventId == event.eventId, updated);
       setState(() => _actionError = null);
       _showRsvpSnackBar('RSVP updated to ${_rsvpLabel(availability)}.');
+      await _warnIfRsvpOverlaps(event.eventId, availability);
     } on ApiException catch (error) {
       if (!mounted) return;
       _showRsvpSnackBar(error.message, isError: true);
       if (error.message.toLowerCase().contains('deleted') && _query != null) {
         await ref.read(eventListProvider(_query!).notifier).reload();
       }
+    }
+  }
+
+  Future<void> _warnIfRsvpOverlaps(int eventId, String availability) async {
+    if (availability != RsvpAvailability.accepted &&
+        availability != RsvpAvailability.tentative) {
+      return;
+    }
+    try {
+      final overlaps = await ref
+          .read(eventServiceProvider)
+          .getRsvpOverlaps(eventId);
+      if (!mounted || overlaps.isEmpty) return;
+      final details = overlaps.map((c) => c.message).join(' ');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('RSVP saved, but overlaps: $details'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            duration: const Duration(seconds: 8),
+          ),
+        );
+    } catch (_) {
+      // Best-effort warning only; RSVP already succeeded.
     }
   }
 

@@ -160,4 +160,60 @@ void main() {
       expect(page.limit, 0);
     });
   });
+
+  group('EventResponse conflicts', () {
+    test('deserializes restore/inventory conflicts', () {
+      final event = EventResponse.fromJson({
+        'eventId': 1,
+        'title': 'A',
+        'startsAt': '2026-03-04T09:00:00Z',
+        'timezone': 'UTC',
+        'organization': {
+          'organizationId': 1,
+          'name': 'Org',
+          'contactInformation': 'c',
+          'timezone': 'UTC',
+        },
+        'conflicts': [
+          {
+            'type': 'INVENTORY_OVERBOOKED',
+            'inventoryId': 10,
+            'inventoryName': 'Tent',
+            'quantityRequested': 2,
+            'quantityAvailable': 1,
+            'quantityCommitted': 3,
+            'overlappingEventIds': [2, 3],
+            'message': 'Inventory "Tent" is overbooked.',
+          },
+          {
+            'type': 'RSVP_OVERLAP',
+            'overlappingEventIds': [4],
+            'message': 'Overlaps with "Other".',
+          },
+        ],
+      });
+
+      expect(event.conflicts, hasLength(2));
+      expect(event.conflicts.first.type, 'INVENTORY_OVERBOOKED');
+      expect(event.conflicts.first.inventoryName, 'Tent');
+      expect(event.conflicts.first.overlappingEventIds, [2, 3]);
+      expect(event.conflicts.last.type, 'RSVP_OVERLAP');
+    });
+
+    test('defaults conflicts to empty list', () {
+      final event = EventResponse.fromJson({
+        'eventId': 1,
+        'title': 'A',
+        'startsAt': '2026-03-04T09:00:00Z',
+        'timezone': 'UTC',
+        'organization': {
+          'organizationId': 1,
+          'name': 'Org',
+          'contactInformation': 'c',
+          'timezone': 'UTC',
+        },
+      });
+      expect(event.conflicts, isEmpty);
+    });
+  });
 }

@@ -44,6 +44,7 @@ abstract class EventResponse with _$EventResponse {
     @Default(0) int numberOfStaffNeeded,
     String? deletedAt,
     String? deletedByDisplayName,
+    @Default(<EventConflictResponse>[]) List<EventConflictResponse> conflicts,
   }) = _EventResponse;
 
   const EventResponse._();
@@ -169,6 +170,24 @@ abstract class StaffInviteDetails with _$StaffInviteDetails {
 
   factory StaffInviteDetails.fromJson(Map<String, dynamic> json) =>
       _$StaffInviteDetailsFromJson(json);
+}
+
+/// A conflict detected for an event (e.g. inventory overbooked after restore).
+@freezed
+abstract class EventConflictResponse with _$EventConflictResponse {
+  const factory EventConflictResponse({
+    required String type,
+    int? inventoryId,
+    String? inventoryName,
+    int? quantityRequested,
+    int? quantityAvailable,
+    int? quantityCommitted,
+    @Default(<int>[]) List<int> overlappingEventIds,
+    required String message,
+  }) = _EventConflictResponse;
+
+  factory EventConflictResponse.fromJson(Map<String, dynamic> json) =>
+      _$EventConflictResponseFromJson(json);
 }
 
 @freezed

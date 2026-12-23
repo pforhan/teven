@@ -1,6 +1,7 @@
 package alphainterplanetary.teven.service.event
 
 import alphainterplanetary.teven.api.model.event.CreateEventRequest
+import alphainterplanetary.teven.api.model.event.EventConflictResponse
 import alphainterplanetary.teven.api.model.event.EventResponse
 import alphainterplanetary.teven.api.model.event.UpdateEventRequest
 import alphainterplanetary.teven.core.BadRequestException
@@ -128,7 +129,7 @@ class EventService(
     if (event.deletedAt != null) {
       return if (canManageEvent(authContext, event)) enrichDeletedBy(event) else null
     }
-    return if (canViewEvent(authContext, event)) event else null
+    return if (canViewEvent(authContext, event)) enrichConflicts(event) else null
   }
 
   suspend fun updateEvent(
@@ -226,9 +227,9 @@ class EventService(
     if (!authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) && event.organization.organizationId != authContext.organizationId) {
       throw IllegalAccessException("User not authorized to restore events outside their organization")
     }
-    if (event.deletedAt == null) return enrichDeletedBy(event)
+    if (event.deletedAt == null) return enrichConflicts(enrichDeletedBy(event))
     val restored = eventDao.restoreEvent(eventId)
-    if (!restored) return enrichDeletedBy(eventDao.getEventById(eventId) ?: return null)
+    if (!restored) return enrichConflicts(enrichDeletedBy(eventDao.getEventById(eventId) ?: return null))
     auditService.record(
       authContext = authContext,
       organizationId = event.organization.organizationId,
@@ -236,7 +237,7 @@ class EventService(
       entityId = eventId,
       action = AuditAction.RESTORE,
     )
-    return eventDao.getEventById(eventId)?.let { enrichDeletedBy(it) }
+    return eventDao.getEventById(eventId)?.let { enrichConflicts(enrichDeletedBy(it)) }
   }
 
   suspend fun rsvpToEvent(
@@ -288,6 +289,13 @@ class EventService(
       .filter { canViewEvent(authContext, it) }
   }
 
+  suspend fun getRsvpOverlaps(authContext: AuthContext, eventId: Int): List<EventConflictResponse> {
+    val event = eventDao.getEventById(eventId) ?: throw NoSuchElementException("Event not found")
+    if (event.deletedAt != null) throw BadRequestException("Event has been deleted")
+    if (!canViewEvent(authContext, event)) throw NoSuchElementException("Event not found")
+    return eventDao.getRsvpOverlaps(authContext.userId, eventId)
+  }
+
   private fun canManageEvent(authContext: AuthContext, event: EventResponse): Boolean =
     authContext.hasPermission(Permission.MANAGE_EVENTS_GLOBAL) ||
       (
@@ -322,6 +330,11 @@ class EventService(
     "deleted" -> EventStatusFilter.DELETED
     "all" -> EventStatusFilter.ALL
     else -> throw BadRequestException("Invalid status filter: $status")
+  }
+
+  private suspend fun enrichConflicts(event: EventResponse): EventResponse {
+    val conflicts = eventDao.getInventoryConflicts(event.eventId)
+    return if (conflicts.isEmpty()) event else event.copy(conflicts = conflicts)
   }
 
   private suspend fun enrichDeletedBy(event: EventResponse): EventResponse {

@@ -151,6 +151,7 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
       // know which month the calendar is showing, and the calendar builds its
       // own query from its own state.
       ref.invalidate(calendarEventsProvider);
+      await _warnIfRsvpOverlaps(event.eventId, availability);
       // Keep the requested list in step too, so the surrounding layout knows
       // when the last pending request has been answered.
       ref.invalidate(requestedRsvpsProvider);
@@ -164,6 +165,23 @@ class _RsvpWidgetState extends ConsumerState<RsvpWidget> {
         ref.invalidate(requestedRsvpsProvider);
       }
       _showSnackBar(error.message, isError: true);
+    }
+  }
+
+  Future<void> _warnIfRsvpOverlaps(int eventId, String availability) async {
+    if (availability != RsvpAvailability.accepted &&
+        availability != RsvpAvailability.tentative) {
+      return;
+    }
+    try {
+      final overlaps = await ref
+          .read(eventServiceProvider)
+          .getRsvpOverlaps(eventId);
+      if (!mounted || overlaps.isEmpty) return;
+      final details = overlaps.map((c) => c.message).join(' ');
+      _showSnackBar('RSVP saved, but overlaps: $details', isError: true);
+    } catch (_) {
+      // Best-effort warning only; RSVP already succeeded.
     }
   }
 

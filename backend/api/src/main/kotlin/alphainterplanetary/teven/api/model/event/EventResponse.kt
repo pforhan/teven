@@ -25,6 +25,19 @@ data class EventResponse(
   val numberOfStaffNeeded: Int = 0,
   val deletedAt: String? = null,
   val deletedByDisplayName: String? = null,
+  val conflicts: List<EventConflictResponse> = emptyList(),
+)
+
+@Serializable
+data class EventConflictResponse(
+  val type: String,
+  val inventoryId: Int? = null,
+  val inventoryName: String? = null,
+  val quantityRequested: Int? = null,
+  val quantityAvailable: Int? = null,
+  val quantityCommitted: Int? = null,
+  val overlappingEventIds: List<Int> = emptyList(),
+  val message: String,
 )
 
 @Serializable

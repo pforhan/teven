@@ -198,6 +198,7 @@ class _UpcomingOpenEventsWidgetState
       });
       ref.invalidate(calendarEventsProvider);
       _showSnackBar('RSVP updated to ${_rsvpLabel(availability)}.');
+      await _warnIfRsvpOverlaps(event.eventId, availability);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _pending.remove(event.eventId));
@@ -207,6 +208,23 @@ class _UpcomingOpenEventsWidgetState
         ref.invalidate(requestedRsvpsProvider);
       }
       _showSnackBar(error.message, isError: true);
+    }
+  }
+
+  Future<void> _warnIfRsvpOverlaps(int eventId, String availability) async {
+    if (availability != RsvpAvailability.accepted &&
+        availability != RsvpAvailability.tentative) {
+      return;
+    }
+    try {
+      final overlaps = await ref
+          .read(eventServiceProvider)
+          .getRsvpOverlaps(eventId);
+      if (!mounted || overlaps.isEmpty) return;
+      final details = overlaps.map((c) => c.message).join(' ');
+      _showSnackBar('RSVP saved, but overlaps: $details', isError: true);
+    } catch (_) {
+      // Best-effort warning only; RSVP already succeeded.
     }
   }
 

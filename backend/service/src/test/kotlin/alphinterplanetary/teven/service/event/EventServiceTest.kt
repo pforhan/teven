@@ -3,6 +3,7 @@ package alphainterplanetary.teven.service.event
 import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.api.model.customer.CustomerResponse
 import alphainterplanetary.teven.api.model.event.CreateEventRequest
+import alphainterplanetary.teven.api.model.event.EventConflictResponse
 import alphainterplanetary.teven.api.model.event.EventInventoryItem
 import alphainterplanetary.teven.api.model.event.EventResponse
 import alphainterplanetary.teven.api.model.event.RsvpStatus
@@ -475,6 +476,7 @@ class EventServiceTest {
       rsvps = listOf(RsvpStatus(2, "Staff", "staff@example.com", "needs_action", 1)),
     )
     coEvery { eventDao.getEventById(1) } returns lockedEvent
+    coEvery { eventDao.getInventoryConflicts(1) } returns emptyList()
     val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
 
     val result = eventService.getEventById(viewer, 1)
@@ -486,6 +488,7 @@ class EventServiceTest {
   fun `get event by id returns locked down event for org manager`() = runBlocking {
     val lockedEvent = eventResponse().copy(openVisibility = false, openInvitation = false)
     coEvery { eventDao.getEventById(1) } returns lockedEvent
+    coEvery { eventDao.getInventoryConflicts(1) } returns emptyList()
     val manager = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_ORGANIZATION))
 
     val result = eventService.getEventById(manager, 1)
@@ -862,5 +865,72 @@ class EventServiceTest {
         details = null,
       )
     }
+  }
+
+  @Test
+  fun `restore event returns conflicts but still restores`() = runBlocking {
+    val deleted = eventResponse().copy(deletedAt = "2026-05-01T00:00:00Z")
+    val restored = eventResponse()
+    val conflict = EventConflictResponse(
+      type = "INVENTORY_OVERBOOKED",
+      inventoryId = 10,
+      inventoryName = "Tent",
+      quantityRequested = 2,
+      quantityAvailable = 1,
+      quantityCommitted = 2,
+      overlappingEventIds = listOf(2),
+      message = "Inventory \"Tent\" is overbooked: needs 2 across overlapping events but only 1 available.",
+    )
+    coEvery { eventDao.getEventById(1) } returnsMany listOf(deleted, restored)
+    coEvery { eventDao.restoreEvent(1) } returns true
+    coEvery { eventDao.getInventoryConflicts(1) } returns listOf(conflict)
+
+    val result = eventService.restoreEvent(
+      AuthContext(userId = 7, organizationId = 1, permissions = setOf(Permission.MANAGE_EVENTS_ORGANIZATION)),
+      1,
+    )
+
+    assertNotNull(result)
+    assertEquals(null, result?.deletedAt)
+    assertEquals(1, result?.conflicts?.size)
+    assertEquals("INVENTORY_OVERBOOKED", result?.conflicts?.first()?.type)
+    coVerify(exactly = 1) { eventDao.restoreEvent(1) }
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.EVENT,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.RESTORE,
+        details = null,
+      )
+    }
+  }
+
+  @Test
+  fun `get event by id includes inventory conflicts`() = runBlocking {
+    val event = eventResponse()
+    val conflict = EventConflictResponse(type = "INVENTORY_OVERBOOKED", message = "conflict")
+    coEvery { eventDao.getEventById(1) } returns event
+    coEvery { eventDao.getInventoryConflicts(1) } returns listOf(conflict)
+    val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
+
+    val result = eventService.getEventById(viewer, 1)
+
+    assertEquals(1, result?.conflicts?.size)
+  }
+
+  @Test
+  fun `get rsvp overlaps returns overlaps for visible event`() = runBlocking {
+    val event = eventResponse()
+    val overlap = EventConflictResponse(type = "RSVP_OVERLAP", overlappingEventIds = listOf(2), message = "Overlaps")
+    coEvery { eventDao.getEventById(1) } returns event
+    coEvery { eventDao.getRsvpOverlaps(2, 1) } returns listOf(overlap)
+    val viewer = AuthContext(userId = 2, organizationId = 1, permissions = setOf(Permission.VIEW_EVENTS_ORGANIZATION))
+
+    val result = eventService.getRsvpOverlaps(viewer, 1)
+
+    assertEquals(1, result.size)
+    assertEquals("RSVP_OVERLAP", result.first().type)
   }
 }

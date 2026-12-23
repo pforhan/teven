@@ -149,6 +149,17 @@ fun Route.eventRoutes() {
       }
     }
 
+    get("{event_id}/rsvp-overlaps") {
+      val authContext = requireAuthContext()
+      val eventId = call.parameters["event_id"]?.toIntOrNull()
+      if (eventId == null) {
+        call.respond(HttpStatusCode.BadRequest, failure("Invalid event ID"))
+        return@get
+      }
+      val overlaps = eventService.getRsvpOverlaps(authContext, eventId)
+      call.respond(HttpStatusCode.OK, success(overlaps))
+    }
+
     // RSVP to Event
     post("{event_id}/rsvp") {
       val authContext = requireAuthContext()

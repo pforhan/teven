@@ -286,6 +286,7 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
         _actionError = null;
       });
       _showRsvpSnackBar('RSVP updated to $label.');
+      await _warnIfRsvpOverlaps(availability);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -293,6 +294,31 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
       if (error.message.toLowerCase().contains('deleted')) {
         _goToDeletedEventDestination();
       }
+    }
+  }
+
+  Future<void> _warnIfRsvpOverlaps(String availability) async {
+    if (availability != RsvpAvailability.accepted &&
+        availability != RsvpAvailability.tentative) {
+      return;
+    }
+    try {
+      final overlaps = await ref
+          .read(eventServiceProvider)
+          .getRsvpOverlaps(widget.eventId);
+      if (!mounted || overlaps.isEmpty) return;
+      final details = overlaps.map((c) => c.message).join(' ');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('RSVP saved, but overlaps: $details'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            duration: const Duration(seconds: 8),
+          ),
+        );
+    } catch (_) {
+      // Best-effort warning only; RSVP already succeeded.
     }
   }
 
@@ -483,6 +509,10 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
                 onDelete: () => unawaited(_confirmDelete()),
               ),
               const SizedBox(height: 16),
+              if (event != null && event.conflicts.isNotEmpty) ...[
+                _ConflictBanner(conflicts: event.conflicts),
+                const SizedBox(height: 16),
+              ],
               if (_loading && event == null)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
@@ -1513,6 +1543,61 @@ class _RosterSection extends StatelessWidget {
               ),
             ),
       ],
+    );
+  }
+}
+
+class _ConflictBanner extends StatelessWidget {
+  const _ConflictBanner({required this.conflicts});
+
+  final List<EventConflictResponse> conflicts;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.error;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: color, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  conflicts.length == 1
+                      ? 'Inventory conflict detected'
+                      : 'Inventory conflicts detected',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final conflict in conflicts)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(conflict.message, style: theme.textTheme.bodySmall),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            'This event was restored as-is. Review overlapping events or adjust inventory assignments.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -75,6 +75,17 @@ class EventService {
         decode: (json) => EventResponse.fromJson(json! as Map<String, dynamic>),
       );
 
+  /// Returns overlapping RSVP conflicts for the current user and [eventId].
+  Future<List<EventConflictResponse>> getRsvpOverlaps(int eventId) =>
+      _client.get<List<EventConflictResponse>>(
+        '/api/events/$eventId/rsvp-overlaps',
+        decode: (json) => (json as List<dynamic>)
+            .map(
+              (e) => EventConflictResponse.fromJson(e as Map<String, dynamic>),
+            )
+            .toList(),
+      );
+
   /// Events awaiting this user's RSVP.
   Future<List<EventResponse>> getRequestedRsvps() =>
       _client.get<List<EventResponse>>(

@@ -19,6 +19,7 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
@@ -361,6 +362,64 @@ class EventDao(private val clock: Clock = Clock.systemUTC()) {
     } > 0
   }
 
+  suspend fun getInventoryConflicts(eventId: Int): List<alphainterplanetary.teven.api.model.event.EventConflictResponse> = dbQuery {
+    val eventRow = Events.selectAll().where { Events.id eq eventId }.singleOrNull() ?: return@dbQuery emptyList()
+    val eventStart = eventRow[Events.startsAt].toInstant()
+    val eventEnd = eventStart.plus(java.time.Duration.ofMinutes(eventRow[Events.durationMinutes].toLong()))
+
+    val allocations = (EventInventory innerJoin InventoryItems)
+      .select(
+        EventInventory.inventoryItemId,
+        EventInventory.quantity,
+        InventoryItems.name,
+        InventoryItems.quantity,
+      )
+      .where { EventInventory.eventId eq eventId }
+      .toList()
+
+    allocations.mapNotNull { allocation ->
+      val inventoryId = allocation[EventInventory.inventoryItemId]
+      val requestedQty = allocation[EventInventory.quantity]
+      val itemName = allocation[InventoryItems.name]
+      val availableQty = allocation[InventoryItems.quantity]
+
+      val overlapping = (EventInventory innerJoin Events)
+        .select(EventInventory.eventId, EventInventory.quantity, Events.startsAt, Events.durationMinutes)
+        .where {
+          (EventInventory.inventoryItemId eq inventoryId) and
+            (EventInventory.eventId neq eventId) and
+            Events.deletedAt.isNull()
+        }
+        .mapNotNull { row ->
+          val otherStart = row[Events.startsAt].toInstant()
+          val otherEnd = otherStart.plus(java.time.Duration.ofMinutes(row[Events.durationMinutes].toLong()))
+          val overlaps = eventStart.isBefore(otherEnd) && otherStart.isBefore(eventEnd)
+          if (overlaps) {
+            row[EventInventory.eventId] to row[EventInventory.quantity]
+          } else {
+            null
+          }
+        }
+
+      val otherCommitted = overlapping.sumOf { it.second }
+      val committed = otherCommitted + requestedQty
+      if (committed > availableQty) {
+        alphainterplanetary.teven.api.model.event.EventConflictResponse(
+          type = "INVENTORY_OVERBOOKED",
+          inventoryId = inventoryId,
+          inventoryName = itemName,
+          quantityRequested = requestedQty,
+          quantityAvailable = availableQty,
+          quantityCommitted = committed,
+          overlappingEventIds = overlapping.map { it.first }.distinct().sorted(),
+          message = "Inventory \"$itemName\" is overbooked: needs $committed across overlapping events but only $availableQty available.",
+        )
+      } else {
+        null
+      }
+    }
+  }
+
   suspend fun rsvpToEvent(eventId: Int, userId: Int, availability: String): EventResponse? = dbQuery {
     val existingRsvp =
       Rsvps.selectAll().where { (Rsvps.eventId eq eventId) and (Rsvps.userId eq userId) }.singleOrNull()
@@ -403,5 +462,36 @@ class EventDao(private val clock: Clock = Clock.systemUTC()) {
     eventIds.mapNotNull { eventId ->
       getEventById(eventId)
     }
+  }
+
+  suspend fun getRsvpOverlaps(userId: Int, eventId: Int): List<alphainterplanetary.teven.api.model.event.EventConflictResponse> = dbQuery {
+    val eventRow = Events.selectAll().where { Events.id eq eventId }.singleOrNull() ?: return@dbQuery emptyList()
+    val eventStart = eventRow[Events.startsAt].toInstant()
+    val eventEnd = eventStart.plus(java.time.Duration.ofMinutes(eventRow[Events.durationMinutes].toLong()))
+
+    val overlapping = (Rsvps innerJoin Events)
+      .select(Rsvps.eventId, Rsvps.availability, Events.title, Events.startsAt, Events.durationMinutes)
+      .where {
+        (Rsvps.userId eq userId) and
+          (Rsvps.eventId neq eventId) and
+          (Rsvps.availability inList listOf("accepted", "tentative")) and
+          Events.deletedAt.isNull()
+      }
+      .mapNotNull { row ->
+        val otherStart = row[Events.startsAt].toInstant()
+        val otherEnd = otherStart.plus(java.time.Duration.ofMinutes(row[Events.durationMinutes].toLong()))
+        val overlaps = eventStart.isBefore(otherEnd) && otherStart.isBefore(eventEnd)
+        if (!overlaps) return@mapNotNull null
+        val otherId = row[Rsvps.eventId]
+        val otherTitle = row[Events.title]
+        val otherAvailability = row[Rsvps.availability]
+        alphainterplanetary.teven.api.model.event.EventConflictResponse(
+          type = "RSVP_OVERLAP",
+          overlappingEventIds = listOf(otherId),
+          message = "Overlaps with \"$otherTitle\" (you are $otherAvailability).",
+        )
+      }
+
+    overlapping
   }
 }
