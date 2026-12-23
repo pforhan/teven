@@ -28,10 +28,16 @@ class EventViewSwitcher extends StatelessWidget {
     super.key,
     required this.current,
     required this.anchorDay,
+    this.today,
   });
 
   final EventCalendarView current;
   final DateTime anchorDay;
+
+  /// Used when switching away from month view: if [anchorDay] is in the same
+  /// month as this day, the target view starts on this day instead of the
+  /// month's first day.
+  final DateTime? today;
 
   @override
   Widget build(BuildContext context) {
@@ -45,9 +51,20 @@ class EventViewSwitcher extends StatelessWidget {
       onSelectionChanged: (selection) {
         final selected = selection.first;
         if (selected == current) return;
-        context.go(_pathFor(selected, anchorDay));
+        context.go(_pathFor(selected, _targetAnchorDay()));
       },
     );
+  }
+
+  DateTime _targetAnchorDay() {
+    final anchor = DateTime(anchorDay.year, anchorDay.month, anchorDay.day);
+    if (current != EventCalendarView.month) return anchor;
+    final now = today ?? DateTime.now();
+    final todayDate = DateTime(now.year, now.month, now.day);
+    if (anchor.year == todayDate.year && anchor.month == todayDate.month) {
+      return todayDate;
+    }
+    return anchor;
   }
 
   static String _pathFor(EventCalendarView view, DateTime anchorDay) {

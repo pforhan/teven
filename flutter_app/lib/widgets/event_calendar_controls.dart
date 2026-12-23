@@ -80,7 +80,11 @@ class _EventCalendarControlsState extends State<EventCalendarControls> {
             ),
           ],
         ),
-        EventViewSwitcher(current: widget.view, anchorDay: widget.anchorDay),
+        EventViewSwitcher(
+          current: widget.view,
+          anchorDay: widget.anchorDay,
+          today: widget.today,
+        ),
         if (widget.onSearchChanged != null) _buildSearch(context),
       ],
     );
