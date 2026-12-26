@@ -71,7 +71,7 @@ tasks.register("generateApiDocs") {
                             .replace(" = null", "")
                             .replace("&lt;","<")
                             .replace("&gt;",">")
-                            .replace(")", "\n)")
+                            .replace(Regex("""(?<!\()\)"""), "\n)")
                         className to formattedClass
                     } else {
                         null

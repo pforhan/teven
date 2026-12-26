@@ -71,8 +71,7 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val password: String, 
           val email: String, 
           val displayName: String, 
-          val roles: List<String> = emptyList(
-        ), 
+          val roles: List<String> = emptyList(), 
           val organizationId: Int, 
           val staffDetails: UpdateStaffDetails?
         )
@@ -291,7 +290,10 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
           val openVisibility: Boolean = true, 
-          val numberOfStaffNeeded: Int = 0
+          val numberOfStaffNeeded: Int = 0, 
+          val deletedAt: String?, 
+          val deletedByDisplayName: String?, 
+          val conflicts: List<EventConflictResponse> = emptyList()
         )
         ```
 
@@ -330,7 +332,10 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
           val openVisibility: Boolean = true, 
-          val numberOfStaffNeeded: Int = 0
+          val numberOfStaffNeeded: Int = 0, 
+          val deletedAt: String?, 
+          val deletedByDisplayName: String?, 
+          val conflicts: List<EventConflictResponse> = emptyList()
         )
         ```
 
@@ -376,7 +381,10 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
           val openVisibility: Boolean = true, 
-          val numberOfStaffNeeded: Int = 0
+          val numberOfStaffNeeded: Int = 0, 
+          val deletedAt: String?, 
+          val deletedByDisplayName: String?, 
+          val conflicts: List<EventConflictResponse> = emptyList()
         )
         ```
 
@@ -419,7 +427,10 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val organization: OrganizationResponse, 
           val openInvitation: Boolean = false, 
           val openVisibility: Boolean = true, 
-          val numberOfStaffNeeded: Int = 0
+          val numberOfStaffNeeded: Int = 0, 
+          val deletedAt: String?, 
+          val deletedByDisplayName: String?, 
+          val conflicts: List<EventConflictResponse> = emptyList()
         )
         ```
 
@@ -546,8 +557,8 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val description: String, 
           val quantity: Int, 
           val eventCount: Int = 0, 
-          val events: List<EventSummaryResponse> = emptyList(
-        ), 
+          val events: List<EventSummaryResponse> = emptyList(), 
+          val deletedAt: String?, 
           val organization: OrganizationResponse
         )
         ```
@@ -572,8 +583,8 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val description: String, 
           val quantity: Int, 
           val eventCount: Int = 0, 
-          val events: List<EventSummaryResponse> = emptyList(
-        ), 
+          val events: List<EventSummaryResponse> = emptyList(), 
+          val deletedAt: String?, 
           val organization: OrganizationResponse
         )
         ```
@@ -598,8 +609,8 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val description: String, 
           val quantity: Int, 
           val eventCount: Int = 0, 
-          val events: List<EventSummaryResponse> = emptyList(
-        ), 
+          val events: List<EventSummaryResponse> = emptyList(), 
+          val deletedAt: String?, 
           val organization: OrganizationResponse
         )
         ```
@@ -627,8 +638,8 @@ Most API endpoints in Teven will require authentication. We will use JSON Web To
           val description: String, 
           val quantity: Int, 
           val eventCount: Int = 0, 
-          val events: List<EventSummaryResponse> = emptyList(
-        ), 
+          val events: List<EventSummaryResponse> = emptyList(), 
+          val deletedAt: String?, 
           val organization: OrganizationResponse
         )
         ```
@@ -774,6 +785,20 @@ data class ApiResponse<T>(
   val error: ApiError?
 )
 
+data class AuditLogEntryResponse(
+  val id: Int, 
+  val actorUserId: Int?, 
+  val actorDisplayName: String?, 
+  val actorUsername: String?, 
+  val actorDeleted: Boolean = false, 
+  val organizationId: Int?, 
+  val entityType: String, 
+  val entityId: Int, 
+  val action: String, 
+  val details: String?, 
+  val createdAt: String
+)
+
 data class CreateCustomerRequest(
   val name: String, 
   val phone: String, 
@@ -832,8 +857,7 @@ data class CreateUserRequest(
   val password: String, 
   val email: String, 
   val displayName: String, 
-  val roles: List<String> = emptyList(
-), 
+  val roles: List<String> = emptyList(), 
   val organizationId: Int, 
   val staffDetails: UpdateStaffDetails?
 )
@@ -849,6 +873,17 @@ data class CustomerResponse(
   val notes: String, 
   val deletedAt: String?, 
   val organization: OrganizationResponse
+)
+
+data class EventConflictResponse(
+  val type: String, 
+  val inventoryId: Int?, 
+  val inventoryName: String?, 
+  val quantityRequested: Int?, 
+  val quantityAvailable: Int?, 
+  val quantityCommitted: Int?, 
+  val overlappingEventIds: List<Int> = emptyList(), 
+  val message: String
 )
 
 data class EventInventoryItem(
@@ -874,7 +909,10 @@ data class EventResponse(
   val organization: OrganizationResponse, 
   val openInvitation: Boolean = false, 
   val openVisibility: Boolean = true, 
-  val numberOfStaffNeeded: Int = 0
+  val numberOfStaffNeeded: Int = 0, 
+  val deletedAt: String?, 
+  val deletedByDisplayName: String?, 
+  val conflicts: List<EventConflictResponse> = emptyList()
 )
 
 data class EventSummaryResponse(
@@ -895,8 +933,8 @@ data class InventoryItemResponse(
   val description: String, 
   val quantity: Int, 
   val eventCount: Int = 0, 
-  val events: List<EventSummaryResponse> = emptyList(
-), 
+  val events: List<EventSummaryResponse> = emptyList(), 
+  val deletedAt: String?, 
   val organization: OrganizationResponse
 )
 
@@ -966,7 +1004,8 @@ data class RsvpStatus(
   val userId: Int, 
   val displayName: String, 
   val email: String, 
-  val availability: String
+  val availability: String, 
+  val invitingUserId: Int
 )
 
 data class StaffDetails(

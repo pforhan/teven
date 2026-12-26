@@ -4500,3 +4500,15 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Tests.** Added `event_calendar_screen_test.dart` coverage for the no-create-permission day-tap path (direct to day view, no dialog).
 
 **Verified:** targeted Flutter tests for `day_events_panel_test.dart`, `event_details_screen_test.dart`, `event_calendar_screen_test.dart`, and `event_week_screen_test.dart` passed; `dart format --output=none --set-exit-if-changed .` passed; full `flutter test` passed except the pre-existing `golden/calendar_month_grid_golden_test.dart` image mismatch in this environment (no rendering changes were made by these fixes). `flutter analyze` reports only the pre-existing project-wide `package:flutter/material.dart` deprecation infos.
+
+---
+
+### 2026-12-23 — 10.61: RSVP provenance closed as adequate
+
+**Closed task 10.61 without code behavior changes.** The requested organizer-invited vs self-joined distinction is already represented by the stored `invitingUserId` on RSVP rows.
+
+**Evidence/behavior (existing).** `Rsvps.inviting_user_id` is persisted and returned as `RsvpStatus.invitingUserId` (backend DAO/API DTO/Flutter model). Roster/staff invites set `invitingUserId = actorUserId`; self-RSVP inserts set `invitingUserId = userId`; later RSVP updates preserve `invitingUserId`. The only derived convention is cleared self-invite (`needs_action` && `invitingUserId == userId`), which is filtered from event responses/requested-RSVP queries and exposed as `RsvpStatus.isClearedSelfInvite` in Flutter. No separate provenance enum or leave-event endpoint was added.
+
+**Docs.** Regenerated `docs/API.md` via `./gradlew generateApiDocs` so the injected `RsvpStatus` schema includes `invitingUserId` (it was stale/missing in the previous generated doc). `API_TEMPLATE.md` did not need a manual schema change because `RsvpStatus` is injected.
+
+**Verified:** `./gradlew generateApiDocs`.
