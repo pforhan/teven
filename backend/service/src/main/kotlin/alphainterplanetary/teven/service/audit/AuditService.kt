@@ -8,6 +8,7 @@ import alphainterplanetary.teven.core.audit.AuditEntry
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.audit.AuditDao
+import kotlinx.serialization.json.JsonObject
 
 class AuditService(
   private val auditDao: AuditDao,
@@ -18,7 +19,7 @@ class AuditService(
     entityType: String,
     entityId: Int,
     action: String,
-    details: String? = null,
+    details: JsonObject? = null,
   ): AuditEntry = auditDao.record(
     actorUserId = authContext?.userId,
     organizationId = organizationId,

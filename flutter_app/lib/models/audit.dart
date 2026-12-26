@@ -19,7 +19,9 @@ abstract class AuditLogEntryResponse with _$AuditLogEntryResponse {
     required String entityType,
     required int entityId,
     required String action,
-    String? details,
+
+    /// Optional structured action details.
+    Map<String, dynamic>? details,
     required String createdAt,
   }) = _AuditLogEntryResponse;
 

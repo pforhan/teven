@@ -4,6 +4,7 @@ import alphainterplanetary.teven.core.audit.AuditEntityActor
 import alphainterplanetary.teven.core.audit.AuditEntry
 import alphainterplanetary.teven.data.dbQuery
 import alphainterplanetary.teven.data.user.Users
+import kotlinx.serialization.json.JsonObject
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -11,7 +12,6 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
-import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.time.Clock
@@ -49,7 +49,7 @@ class AuditDao(
     entityType: String,
     entityId: Int,
     action: String,
-    details: String? = null,
+    details: JsonObject? = null,
   ): AuditEntry = dbQuery {
     val now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
     val inserted = AuditLogs.insert {

@@ -23,6 +23,11 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 
 class EventService(
   private val eventDao: EventDao,
@@ -56,7 +61,20 @@ class EventService(
     val startsAt =
         parseInstant(requestWithOrgId.startsAt) ?: throw BadRequestException("Invalid event startsAt")
 
-    return eventDao.createEvent(requestWithOrgId, startsAt, timezone, authContext.userId)
+    val created = eventDao.createEvent(requestWithOrgId, startsAt, timezone, authContext.userId)
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organization.organizationId,
+      entityType = AuditEntityType.EVENT,
+      entityId = created.eventId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created event"))
+        put("title", JsonPrimitive(created.title))
+      },
+    )
+    return created
   }
 
   suspend fun getEvents(
@@ -198,7 +216,25 @@ class EventService(
           else -> throw BadRequestException("Event startsAt and timezone must be sent together")
         }
 
-    return eventDao.updateEvent(eventId, requestWithOrgId, startsAt, timezone, authContext.userId)
+    val updated = eventDao.updateEvent(eventId, requestWithOrgId, startsAt, timezone, authContext.userId)
+    if (updated != null) {
+      val changes = eventChanges(before = event, after = updated)
+      if (changes.isNotEmpty()) {
+        auditService.record(
+          authContext = authContext,
+          organizationId = updated.organization.organizationId,
+          entityType = AuditEntityType.EVENT,
+          entityId = eventId,
+          action = AuditAction.UPDATE,
+          details = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("summary", JsonPrimitive("Updated event"))
+            put("changes", JsonObject(changes))
+          },
+        )
+      }
+    }
+    return updated
   }
 
   suspend fun deleteEvent(authContext: AuthContext, eventId: Int): Boolean {
@@ -462,6 +498,145 @@ class EventService(
     } catch (e: DateTimeParseException) {
       null
     }
+  }
+
+  private fun eventChanges(before: EventResponse, after: EventResponse): Map<String, JsonObject> {
+    val changes = linkedMapOf<String, JsonObject>()
+
+    fun scalar(name: String, old: Any?, new: Any?) {
+      if (old != new) {
+        changes[name] = buildJsonObject {
+          put("from", jsonValue(old))
+          put("to", jsonValue(new))
+        }
+      }
+    }
+
+    fun ref(name: String, oldId: Int?, oldName: String?, newId: Int?, newName: String?) {
+      if (oldId != newId) {
+        changes[name] = buildJsonObject {
+          put(
+            "from",
+            if (oldId == null) JsonNull else buildJsonObject {
+              put("id", JsonPrimitive(oldId))
+              if (oldName != null) put("name", JsonPrimitive(oldName))
+            },
+          )
+          put(
+            "to",
+            if (newId == null) JsonNull else buildJsonObject {
+              put("id", JsonPrimitive(newId))
+              if (newName != null) put("name", JsonPrimitive(newName))
+            },
+          )
+        }
+      }
+    }
+
+    scalar("title", before.title, after.title)
+    scalar("startsAt", before.startsAt, after.startsAt)
+    scalar("timezone", before.timezone, after.timezone)
+    scalar("durationMinutes", before.durationMinutes, after.durationMinutes)
+    scalar("location", before.location, after.location)
+    scalar("description", before.description, after.description)
+    ref(
+      "customer",
+      before.customer?.customerId,
+      before.customer?.name,
+      after.customer?.customerId,
+      after.customer?.name,
+    )
+    scalar("openInvitation", before.openInvitation, after.openInvitation)
+    scalar("openVisibility", before.openVisibility, after.openVisibility)
+    scalar("numberOfStaffNeeded", before.numberOfStaffNeeded, after.numberOfStaffNeeded)
+    ref(
+      "organization",
+      before.organization.organizationId,
+      before.organization.name,
+      after.organization.organizationId,
+      after.organization.name,
+    )
+
+    val beforeInv = before.inventoryItems.associateBy { it.inventoryId }
+    val afterInv = after.inventoryItems.associateBy { it.inventoryId }
+    if (beforeInv != afterInv) {
+      val added = (afterInv.keys - beforeInv.keys).sorted()
+      val removed = (beforeInv.keys - afterInv.keys).sorted()
+      val changedQty = afterInv.keys.intersect(beforeInv.keys)
+        .filter { beforeInv[it]?.quantity != afterInv[it]?.quantity }
+        .sorted()
+      changes["inventoryItems"] = buildJsonObject {
+        put("added", buildJsonArray {
+          added.forEach { id ->
+            val item = afterInv.getValue(id)
+            add(buildJsonObject {
+              put("inventoryId", JsonPrimitive(id))
+              put("name", JsonPrimitive(item.itemName))
+              put("quantity", JsonPrimitive(item.quantity))
+            })
+          }
+        })
+        put("removed", buildJsonArray {
+          removed.forEach { id ->
+            val item = beforeInv.getValue(id)
+            add(buildJsonObject {
+              put("inventoryId", JsonPrimitive(id))
+              put("name", JsonPrimitive(item.itemName))
+              put("quantity", JsonPrimitive(item.quantity))
+            })
+          }
+        })
+        put("quantityChanged", buildJsonArray {
+          changedQty.forEach { id ->
+            val beforeItem = beforeInv.getValue(id)
+            val afterItem = afterInv.getValue(id)
+            add(buildJsonObject {
+              put("inventoryId", JsonPrimitive(id))
+              put("name", JsonPrimitive(afterItem.itemName))
+              put("fromQuantity", JsonPrimitive(beforeItem.quantity))
+              put("toQuantity", JsonPrimitive(afterItem.quantity))
+            })
+          }
+        })
+      }
+    }
+
+    val beforeRsvps = before.rsvps.associateBy { it.userId }
+    val afterRsvps = after.rsvps.associateBy { it.userId }
+    if (beforeRsvps.keys != afterRsvps.keys) {
+      val added = (afterRsvps.keys - beforeRsvps.keys).sorted()
+      val removed = (beforeRsvps.keys - afterRsvps.keys).sorted()
+      changes["invitedStaff"] = buildJsonObject {
+        put("added", buildJsonArray {
+          added.forEach { id ->
+            val rsvp = afterRsvps.getValue(id)
+            add(buildJsonObject {
+              put("userId", JsonPrimitive(id))
+              put("displayName", JsonPrimitive(rsvp.displayName))
+            })
+          }
+        })
+        put("removed", buildJsonArray {
+          removed.forEach { id ->
+            val rsvp = beforeRsvps.getValue(id)
+            add(buildJsonObject {
+              put("userId", JsonPrimitive(id))
+              put("displayName", JsonPrimitive(rsvp.displayName))
+            })
+          }
+        })
+      }
+    }
+
+    return changes
+  }
+
+  private fun jsonValue(value: Any?): kotlinx.serialization.json.JsonElement = when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    else -> JsonPrimitive(value.toString())
   }
 
 }

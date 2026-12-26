@@ -4512,3 +4512,12 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 **Docs.** Regenerated `docs/API.md` via `./gradlew generateApiDocs` so the injected `RsvpStatus` schema includes `invitingUserId` (it was stale/missing in the previous generated doc). `API_TEMPLATE.md` did not need a manual schema change because `RsvpStatus` is injected.
 
 **Verified:** `./gradlew generateApiDocs`.
+
+## 2026-12-26 — Task 10.63 (event audit tracking template)
+
+- Added event CRUD audit recording in `EventService`: CREATE and UPDATE now write append-only audit entries via the shared audit table (`AuditService`/`AuditEntityType.EVENT`/`AuditAction`). DELETE/RESTORE were already audited.
+- UPDATE records a compact structured JSON `details` diff (`changes` with from/to values for changed fields); CREATE records title. The diff helper is intentionally small/local (no new serialization dependency) so it can be copied as a template for other CRUD services.
+- Added `EventServiceTest` covering create/update audit recording (and no audit on missing-event update).
+- Flutter event details shows a permission-gated "Activity" card for users with `VIEW_AUDIT_ORGANIZATION`/`VIEW_AUDIT_GLOBAL`, loading recent entries from existing `GET /api/audit` (entityType=EVENT, entityId).
+- Added follow-up Phase 10 tasks 10.74-10.78 to apply the same pattern to customers, inventory items, organizations, users, and invitation creation.
+- Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean. `flutter analyze` reports only pre-existing `material_ui` info issues across the codebase (no new warnings/errors from this change).

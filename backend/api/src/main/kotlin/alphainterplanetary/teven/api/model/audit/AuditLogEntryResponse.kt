@@ -1,6 +1,7 @@
 package alphainterplanetary.teven.api.model.audit
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class AuditLogEntryResponse(
@@ -13,6 +14,6 @@ data class AuditLogEntryResponse(
   val entityType: String,
   val entityId: Int,
   val action: String,
-  val details: String? = null,
+  val details: JsonObject? = null,
   val createdAt: String,
 )

@@ -10,6 +10,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/services/list_query.dart';
 import '../../core/theme/teven_theme.dart';
 import '../../models/customer.dart';
+import '../../models/audit.dart';
 import '../../models/event.dart';
 import '../../models/permissions.dart';
 import '../../providers/auth_controller.dart';
@@ -1163,6 +1164,16 @@ class _Sidebar extends ConsumerWidget {
           canManage: canManage,
           onEditSettings: onEditSettings,
         ),
+        if (ref.watch(permissionGateProvider).hasAny(const [
+          Permission.viewAuditOrganization,
+          Permission.viewAuditGlobal,
+        ])) ...[
+          const SizedBox(height: 16),
+          _EventActivityCard(
+            eventId: event.eventId,
+            organizationId: event.organization.organizationId,
+          ),
+        ],
       ],
     );
   }
@@ -1620,3 +1631,182 @@ const double kTwoColumnContentWidth = 860;
 
 /// Compatibility alias: clearing a response now posts `needs_action`.
 const String kRsvpCleared = RsvpAvailability.needsAction;
+
+/// Recent audit activity for this event, visible to users with audit view
+/// permission. Reads from the shared audit log.
+class _EventActivityCard extends ConsumerStatefulWidget {
+  const _EventActivityCard({
+    required this.eventId,
+    required this.organizationId,
+  });
+
+  final int eventId;
+  final int organizationId;
+
+  @override
+  ConsumerState<_EventActivityCard> createState() => _EventActivityCardState();
+}
+
+class _EventActivityCardState extends ConsumerState<_EventActivityCard> {
+  late Future<List<AuditLogEntryResponse>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<AuditLogEntryResponse>> _load() async {
+    final result = await ref
+        .read(auditServiceProvider)
+        .getAuditLogs(
+          organizationId: widget.organizationId,
+          entityType: 'EVENT',
+          entityId: widget.eventId,
+          limit: 20,
+          offset: 0,
+        );
+    return result.items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Activity',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh activity',
+                  onPressed: () => setState(() => _future = _load()),
+                  icon: const Icon(Icons.refresh, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<List<AuditLogEntryResponse>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Text(
+                    'Could not load activity.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  );
+                }
+                final items = snapshot.data ?? const [];
+                if (items.isEmpty) {
+                  return const Text('No activity recorded yet.');
+                }
+                return Column(
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      _ActivityRow(entry: items[i]),
+                      if (i != items.length - 1) const Divider(height: 12),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.entry});
+
+  final AuditLogEntryResponse entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final actor = _actorName(entry);
+    final when = _formatWhen(entry.createdAt);
+    final action = _actionLabel(entry.action);
+    final details = _detailSummary(entry);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$action by $actor', style: theme.textTheme.bodyMedium),
+          Text(when, style: theme.textTheme.bodySmall),
+          if (details != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(details, style: theme.textTheme.bodySmall),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _actorName(AuditLogEntryResponse e) {
+    final base =
+        (e.actorDisplayName != null && e.actorDisplayName!.trim().isNotEmpty)
+        ? e.actorDisplayName!.trim()
+        : (e.actorUsername != null && e.actorUsername!.trim().isNotEmpty)
+        ? e.actorUsername!.trim()
+        : 'Unknown';
+    return e.actorDeleted ? '$base (deleted)' : base;
+  }
+
+  static String _actionLabel(String action) {
+    return switch (action) {
+      'CREATE' => 'Created',
+      'UPDATE' => 'Updated',
+      'DELETE' => 'Deleted',
+      'RESTORE' => 'Restored',
+      'REVOKE' => 'Revoked',
+      _ => action,
+    };
+  }
+
+  static String _formatWhen(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return iso;
+    final local = dt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
+  }
+
+  static String? _detailSummary(AuditLogEntryResponse entry) {
+    final details = entry.details;
+    if (details == null) return null;
+    if (entry.action == 'UPDATE') {
+      final changes = details['changes'];
+      if (changes is Map) {
+        final names = changes.keys.map((k) => k.toString()).toList();
+        if (names.isNotEmpty) return 'Changed: ${names.join(', ')}';
+      }
+    }
+    if (entry.action == 'CREATE') {
+      final title = details['title'];
+      if (title is String && title.isNotEmpty) return 'Title: $title';
+    }
+    final summary = details['summary'];
+    if (summary is String && summary.isNotEmpty) return summary;
+    return null;
+  }
+}

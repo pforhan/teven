@@ -20,6 +20,8 @@ import alphainterplanetary.teven.data.invitation.InvitationStatusFilter
 import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
 import java.time.Clock
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -158,7 +160,12 @@ class InvitationService(
       entityType = AuditEntityType.INVITATION,
       entityId = invitationId,
       action = AuditAction.REVOKE,
-      details = """{"roleId":${invitation.roleId},"organizationId":${invitation.organizationId}}""",
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Revoked invitation"))
+        put("roleId", JsonPrimitive(invitation.roleId))
+        put("organizationId", JsonPrimitive(invitation.organizationId))
+      },
     )
     return SUCCESS
   }

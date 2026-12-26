@@ -1,6 +1,7 @@
 package alphainterplanetary.teven.core.audit
 
 import java.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 data class AuditEntry(
   val id: Int,
@@ -12,7 +13,7 @@ data class AuditEntry(
   val entityType: String,
   val entityId: Int,
   val action: String,
-  val details: String?,
+  val details: JsonObject?,
   val createdAt: Instant,
 )
 
