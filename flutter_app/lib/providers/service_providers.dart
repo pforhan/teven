@@ -85,6 +85,10 @@ final roleServiceProvider = Provider<RoleService>(
   (ref) => RoleService(ref.watch(apiClientProvider)),
 );
 
+final adminServiceProvider = Provider<AdminService>(
+  (ref) => AdminService(ref.watch(apiClientProvider)),
+);
+
 /// The IANA zone database wrapper the UI and the event forms read through.
 ///
 /// The database itself is initialized once at boot from the embedded

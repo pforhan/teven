@@ -9,6 +9,7 @@ import '../models/event.dart';
 import '../models/permissions.dart';
 import '../providers/auth_controller.dart';
 import '../screens/accept_invitation_screen.dart';
+import '../screens/admin/admin_tools_screen.dart';
 import '../screens/customers/customer_details_screen.dart';
 import '../screens/customers/customer_form_screen.dart';
 import '../screens/customers/customer_list_screen.dart';
@@ -182,6 +183,7 @@ abstract final class AppRoutes {
       userEdit.replaceFirst(':userId', '$userId');
 
   static const String reports = '/reports';
+  static const String adminTools = '/admin/tools';
   static const String profile = '/profile';
 
   static const String login = '/login';
@@ -562,6 +564,10 @@ List<RouteBase> _shellRoutes(Ref ref) => [
   _guarded(ref, AppRoutes.reports, [
     Permission.viewReportsOrganization,
   ], (_) => const ReportListScreen()),
+
+  _guarded(ref, AppRoutes.adminTools, [
+    Permission.manageOrganizationsGlobal,
+  ], (_) => const AdminToolsScreen()),
 
   // The only authenticated route with no permission gate in the original
   // router.

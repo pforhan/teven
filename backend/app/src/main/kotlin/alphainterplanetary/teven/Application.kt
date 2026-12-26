@@ -9,7 +9,6 @@ import alphainterplanetary.teven.core.BadRequestException
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.service.PermissionService
 import alphainterplanetary.teven.data.DatabaseFactory
-import alphainterplanetary.teven.data.populateTestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -35,9 +34,6 @@ fun main() {
 fun Application.module() {
   DatabaseFactory.init()
 
-  // Read once, up front: CORS and the test-data seed both key off it, and
-  // reading it twice invites the two paths to disagree about whether the server
-  // is running in dev mode.
   val devMode = System.getenv("DEV_MODE")?.toBoolean() ?: false
 
   install(ContentNegotiation) {
@@ -54,9 +50,6 @@ fun Application.module() {
   val initialSetup by inject<InitialSetup>()
   runBlocking {
     initialSetup.seedInitialData()
-    if (devMode) {
-      populateTestData()
-    }
   }
 
   val applicationAuth by inject<ApplicationAuth>()

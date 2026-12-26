@@ -79,6 +79,12 @@ const List<NavDestination> kPrimaryNavDestinations = [
     // The one OR-gated item. See [NavDestination.required].
     required: [Permission.viewUsersOrganization, Permission.viewUsersGlobal],
   ),
+  NavDestination(
+    label: 'Admin Tools',
+    route: AppRoutes.adminTools,
+    icon: Icons.build,
+    required: [Permission.manageOrganizationsGlobal],
+  ),
 ];
 
 /// Whether the signed-in user is a super-admin.

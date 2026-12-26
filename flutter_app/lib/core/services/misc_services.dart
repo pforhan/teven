@@ -188,3 +188,20 @@ class RoleService {
     decode: (json) => RoleResponse.fromJson(json! as Map<String, dynamic>),
   );
 }
+
+/// Superadmin-only administrative utilities.
+class AdminService {
+  const AdminService(this._client);
+
+  final ApiClient _client;
+
+  /// Deletes and recreates the seeded test data (TEST_ORG_* organizations and
+  /// their associated users, events, inventory, etc.).
+  Future<String> seedTestData() => _client.post<String>(
+    '/api/admin/seed-test-data',
+    decode: (json) {
+      final map = json! as Map<String, dynamic>;
+      return (map['message'] as String?) ?? 'Test data seeded';
+    },
+  );
+}

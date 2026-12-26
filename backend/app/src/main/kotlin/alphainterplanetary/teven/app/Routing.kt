@@ -1,6 +1,7 @@
 package alphainterplanetary.teven.app
 
 import alphainterplanetary.teven.api.model.common.failure
+import alphainterplanetary.teven.app.admin.adminRoutes
 import alphainterplanetary.teven.app.invitation.invitationRoutes
 import alphainterplanetary.teven.app.invitation.publicInvitationRoutes
 import alphainterplanetary.teven.app.audit.auditRoutes
@@ -36,6 +37,7 @@ fun Application.configureRouting() {
       roleRoutes()
       organizationRoutes()
       invitationRoutes()
+      adminRoutes()
     }
 
     // Catch-all for unmatched API routes
