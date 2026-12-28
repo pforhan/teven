@@ -17,6 +17,9 @@ import 'service_providers.dart';
 /// `limit` applies **no cap at all** server-side, so an unparameterized request
 /// returns the whole table. `1000` is the React app's number, kept as-is.
 ///
+/// Includes disabled organizations so a super-admin can select one (and see a
+/// clear disabled indicator) rather than being forced out of it.
+///
 /// **`retry: noRetry`, for the same reason [organizationPageProvider] sets it.**
 /// A `FutureProvider` left on the default policy retries a failed build on an
 /// exponential backoff, and the first retry's 800ms timer outlives the widget
@@ -31,7 +34,7 @@ final organizationListProvider = FutureProvider<List<OrganizationResponse>>((
 ) async {
   final page = await ref
       .watch(organizationServiceProvider)
-      .getAllOrganizations(const ListQuery(limit: 1000));
+      .getAllOrganizations(const ListQuery(limit: 1000, status: 'all'));
   final items = page.items;
   await reconcileSelectedOrganization(ref, items);
   return items;

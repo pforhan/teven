@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/layout/breakpoints.dart';
 import '../core/theme/teven_theme.dart';
 import '../providers/auth_controller.dart';
+import '../providers/organization_controller.dart';
 import '../providers/time_zone_controller.dart';
 import '../routing/app_router.dart';
 import 'nav_destinations.dart';
@@ -109,7 +110,7 @@ class _DrawerShell extends ConsumerWidget {
       drawer: Drawer(
         child: _DrawerContents(onNavigate: () => Navigator.of(context).pop()),
       ),
-      body: child,
+      body: _DisabledOrganizationBannerWrap(child: child),
     );
   }
 }
@@ -180,7 +181,11 @@ class _RailShell extends ConsumerWidget {
               thickness: 1,
               color: Theme.of(context).colorScheme.outlineVariant,
             ),
-            Expanded(child: FocusTraversalGroup(child: child)),
+            Expanded(
+              child: FocusTraversalGroup(
+                child: _DisabledOrganizationBannerWrap(child: child),
+              ),
+            ),
           ],
         ),
       ),
@@ -555,3 +560,34 @@ void _go(BuildContext context, String path) => context.go(path);
 /// Signs out. See [_LogoutAction] for why there is no navigation here.
 void _logout(WidgetRef ref) =>
     ref.read(authControllerProvider.notifier).logout();
+
+/// Shows a clear warning when a super-admin has selected a disabled organization.
+///
+/// The organization remains selectable (per 10.30), but mutations are blocked
+/// until it is restored.
+class _DisabledOrganizationBannerWrap extends ConsumerWidget {
+  const _DisabledOrganizationBannerWrap({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(selectedOrganizationProvider);
+    final isDisabled = selected?.deletedAt != null;
+    if (!isDisabled) return child;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MaterialBanner(
+          content: Text(
+            'Organization "${selected?.name ?? ''}" is disabled. You can view it, but changes are blocked until it is restored.',
+          ),
+          leading: const Icon(Icons.warning_amber_rounded),
+          actions: const [SizedBox.shrink()],
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+}

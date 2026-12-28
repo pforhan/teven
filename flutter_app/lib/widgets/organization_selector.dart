@@ -148,7 +148,11 @@ class _CompactOrganizationButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedOrganizationProvider);
-    final label = selected?.name ?? allOrganizationsLabel;
+    final label = selected == null
+        ? allOrganizationsLabel
+        : (selected.deletedAt == null
+              ? selected.name
+              : '${selected.name} (Disabled)');
     final style = TextButton.styleFrom(
       foregroundColor: Theme.of(context).colorScheme.onPrimary,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -251,7 +255,9 @@ class _OrganizationDropdown extends ConsumerWidget {
               DropdownMenuItem<int?>(
                 value: organization.organizationId,
                 child: Text(
-                  organization.name,
+                  organization.deletedAt == null
+                      ? organization.name
+                      : '${organization.name} (Disabled)',
                   style: ink,
                   overflow: TextOverflow.ellipsis,
                 ),

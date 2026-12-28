@@ -41,7 +41,8 @@ class ApplicationAuth(
                   AuthContext(
                     userId = context.user.userId,
                     organizationId = context.user.organization.organizationId,
-                    permissions = context.permissions.map { Permission.valueOf(it) }.toSet()
+                    permissions = context.permissions.map { Permission.valueOf(it) }.toSet(),
+                    organizationDisabled = context.user.organization.deletedAt != null,
                   )
                 } catch (e: AuthorizationException) {
                   if (e.message == Constants.ORGANIZATION_DISABLED) {

@@ -154,8 +154,12 @@ class _OrganizationPickerState extends ConsumerState<_OrganizationPicker> {
           itemCount: matches.length,
           itemBuilder: (context, index) {
             final organization = matches[index];
+            final isDisabled = organization.deletedAt != null;
             return ListTile(
-              title: Text(organization.name),
+              title: Text(organization.name + (isDisabled ? ' (Disabled)' : '')),
+              subtitle: isDisabled
+                  ? const Text('Disabled — view only, changes blocked')
+                  : null,
               trailing: Icon(
                 Icons.chevron_right,
                 color: theme.colorScheme.secondary,
