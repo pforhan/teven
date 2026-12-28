@@ -49,7 +49,7 @@ val appModule = module {
   single { OrganizationDao() }
   single { OrganizationService(get(), get()) }
   single { CustomerDao() }
-  single { CustomerService(get()) }
+  single { CustomerService(get(), get()) }
   single { AuditDao(get()) }
   single { AuditService(get()) }
   single { InvitationDao(get()) }

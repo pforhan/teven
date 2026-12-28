@@ -4521,3 +4521,10 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - Flutter event details shows a permission-gated "Activity" card for users with `VIEW_AUDIT_ORGANIZATION`/`VIEW_AUDIT_GLOBAL`, loading recent entries from existing `GET /api/audit` (entityType=EVENT, entityId).
 - Added follow-up Phase 10 tasks 10.74-10.78 to apply the same pattern to customers, inventory items, organizations, users, and invitation creation.
 - Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean. `flutter analyze` reports only pre-existing `material_ui` info issues across the codebase (no new warnings/errors from this change).
+
+## 2026-12-28 — Task 10.74 (customer audit tracking)
+
+- Applied 10.63 event-audit template to customers: `CustomerService` now records CREATE/UPDATE/DELETE (soft-deactivate)/RESTORE via shared audit (`AuditEntityType.CUSTOMER`) with versioned JSON details; UPDATE stores a field diff and skips no-op updates.
+- Added `CustomerServiceTest` for create/update/no-op/delete/restore audit recording.
+- Extracted shared permission-gated `AuditActivityCard` widget and used it in customer details and event details.
+- Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.

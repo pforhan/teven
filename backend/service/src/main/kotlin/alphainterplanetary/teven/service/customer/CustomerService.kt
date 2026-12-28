@@ -4,14 +4,24 @@ import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.api.model.customer.CreateCustomerRequest
 import alphainterplanetary.teven.api.model.customer.CustomerResponse
 import alphainterplanetary.teven.api.model.customer.UpdateCustomerRequest
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.customer.CustomerDao
 import alphainterplanetary.teven.data.customer.CustomerStatusFilter
+import alphainterplanetary.teven.service.audit.AuditService
 import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
-class CustomerService(private val customerDao: CustomerDao) {
+class CustomerService(
+  private val customerDao: CustomerDao,
+  private val auditService: AuditService,
+) {
   suspend fun getCustomers(
     authContext: AuthContext,
     organizationId: Int? = null,
@@ -91,7 +101,20 @@ class CustomerService(private val customerDao: CustomerDao) {
     }
 
     val requestWithOrgId = createCustomerRequest.copy(organizationId = organizationIdToUse)
-    return customerDao.createCustomer(requestWithOrgId)
+    val created = customerDao.createCustomer(requestWithOrgId)
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organization.organizationId,
+      entityType = AuditEntityType.CUSTOMER,
+      entityId = created.customerId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created customer"))
+        put("name", JsonPrimitive(created.name))
+      },
+    )
+    return created
   }
 
   suspend fun updateCustomer(
@@ -120,7 +143,25 @@ class CustomerService(private val customerDao: CustomerDao) {
       updateCustomerRequest.copy(organizationId = customer.organization.organizationId)
     }
 
-    return customerDao.updateCustomer(customerId, requestWithOrgId)
+    val updated = customerDao.updateCustomer(customerId, requestWithOrgId)
+    if (updated != null) {
+      val changes = customerChanges(before = customer, after = updated)
+      if (changes.isNotEmpty()) {
+        auditService.record(
+          authContext = authContext,
+          organizationId = updated.organization.organizationId,
+          entityType = AuditEntityType.CUSTOMER,
+          entityId = customerId,
+          action = AuditAction.UPDATE,
+          details = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("summary", JsonPrimitive("Updated customer"))
+            put("changes", JsonObject(changes))
+          },
+        )
+      }
+    }
+    return updated
   }
 
   suspend fun deactivateCustomer(authContext: AuthContext, customerId: Int): Boolean {
@@ -132,7 +173,22 @@ class CustomerService(private val customerDao: CustomerDao) {
       throw IllegalAccessException("User not authorized to delete customers outside their organization")
     }
     if (customer.deletedAt != null) return true
-    return customerDao.deactivateCustomer(customerId)
+    val deactivated = customerDao.deactivateCustomer(customerId)
+    if (deactivated) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = customer.organization.organizationId,
+        entityType = AuditEntityType.CUSTOMER,
+        entityId = customerId,
+        action = AuditAction.DELETE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Deactivated customer"))
+          put("name", JsonPrimitive(customer.name))
+        },
+      )
+    }
+    return deactivated
   }
 
   suspend fun restoreCustomer(authContext: AuthContext, customerId: Int): CustomerResponse? {
@@ -148,10 +204,64 @@ class CustomerService(private val customerDao: CustomerDao) {
     }
     if (customer.deletedAt == null) return customer
     customerDao.restoreCustomer(customerId)
-    return customerDao.getCustomerById(customerId, includeDeactivated = false)
+    val restored = customerDao.getCustomerById(customerId, includeDeactivated = false)
+    if (restored != null) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = restored.organization.organizationId,
+        entityType = AuditEntityType.CUSTOMER,
+        entityId = customerId,
+        action = AuditAction.RESTORE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Restored customer"))
+          put("name", JsonPrimitive(restored.name))
+        },
+      )
+    }
+    return restored
   }
 
   // Backward-compatible name used by existing callers/routes; now performs deactivation.
   suspend fun deleteCustomer(authContext: AuthContext, customerId: Int): Boolean =
     deactivateCustomer(authContext, customerId)
+
+  private fun customerChanges(before: CustomerResponse, after: CustomerResponse): Map<String, JsonObject> {
+    val changes = linkedMapOf<String, JsonObject>()
+
+    fun scalar(name: String, old: Any?, new: Any?) {
+      if (old != new) {
+        changes[name] = buildJsonObject {
+          put("from", jsonValue(old))
+          put("to", jsonValue(new))
+        }
+      }
+    }
+
+    scalar("name", before.name, after.name)
+    scalar("phone", before.phone, after.phone)
+    scalar("address", before.address, after.address)
+    scalar("notes", before.notes, after.notes)
+    if (before.organization.organizationId != after.organization.organizationId) {
+      changes["organization"] = buildJsonObject {
+        put("from", buildJsonObject {
+          put("id", JsonPrimitive(before.organization.organizationId))
+          put("name", JsonPrimitive(before.organization.name))
+        })
+        put("to", buildJsonObject {
+          put("id", JsonPrimitive(after.organization.organizationId))
+          put("name", JsonPrimitive(after.organization.name))
+        })
+      }
+    }
+    return changes
+  }
+
+  private fun jsonValue(value: Any?): kotlinx.serialization.json.JsonElement = when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    else -> JsonPrimitive(value.toString())
+  }
 }
