@@ -32,5 +32,6 @@ object AuditAction {
   const val DELETE = "DELETE"
   const val RESTORE = "RESTORE"
   const val REVOKE = "REVOKE"
+  const val ACCEPT = "ACCEPT"
   const val LOGIN = "LOGIN"
 }

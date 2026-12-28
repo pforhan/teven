@@ -29,6 +29,22 @@ class AuditService(
     details = details,
   )
 
+  suspend fun recordForActor(
+    actorUserId: Int?,
+    organizationId: Int?,
+    entityType: String,
+    entityId: Int,
+    action: String,
+    details: JsonObject? = null,
+  ): AuditEntry = auditDao.record(
+    actorUserId = actorUserId,
+    organizationId = organizationId,
+    entityType = entityType,
+    entityId = entityId,
+    action = action,
+    details = details,
+  )
+
   suspend fun list(
     authContext: AuthContext,
     organizationId: Int?,

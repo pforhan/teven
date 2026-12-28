@@ -121,6 +121,21 @@ class UserServiceImpl(
   ): Int {
     val user = userDao.createUser(request.toCreateUserRequest(invitation.organizationId))
     roleService.assignRoleToUser(user.userId, invitation.roleId)
+    auditService.recordForActor(
+      actorUserId = user.userId,
+      organizationId = invitation.organizationId,
+      entityType = AuditEntityType.USER,
+      entityId = user.userId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created user (invitation)"))
+        put("username", JsonPrimitive(user.username))
+        put("email", JsonPrimitive(user.email))
+        put("displayName", JsonPrimitive(user.displayName))
+        put("invitationId", JsonPrimitive(invitation.id))
+      },
+    )
     return user.userId
   }
 

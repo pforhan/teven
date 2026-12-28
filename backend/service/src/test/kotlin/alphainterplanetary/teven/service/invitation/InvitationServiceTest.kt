@@ -190,4 +190,39 @@ class InvitationServiceTest {
     coVerify(exactly = 0) { invitationDao.revokeInvitation(any()) }
     coVerify(exactly = 0) { auditService.record(any(), any(), any(), any(), any(), any()) }
   }
+
+  @Test
+  fun `accept invitation records ACCEPT audit for invitation`() = runBlocking {
+    val inv = invitation(expiringAt = Instant.parse("2026-11-06T12:00:00Z"))
+    coEvery { invitationDao.getInvitationByToken("token") } returns inv
+    coEvery { userService.getUserByUsername("newuser") } returns null
+    coEvery { userService.getUserByEmail("new@example.com") } returns null
+    coEvery { userService.createUserFromInvitation(any(), inv) } returns 42
+    coEvery { invitationDao.markInvitationAsUsed("token", 42) } returns true
+
+    val response = invitationService.acceptInvitation(
+      AcceptInvitationRequest(
+        token = "token",
+        username = "newuser",
+        password = "password",
+        email = "new@example.com",
+        displayName = "New User",
+      ),
+    )
+
+    assertTrue(response.success)
+    val details = slot<JsonObject>()
+    coVerify(exactly = 1) {
+      auditService.recordForActor(
+        actorUserId = 42,
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.INVITATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.ACCEPT,
+        details = capture(details),
+      )
+    }
+    assertEquals(42, details.captured["usedByUserId"]?.jsonPrimitive?.int)
+    assertFalse(details.captured.toString().contains("token"))
+  }
 }

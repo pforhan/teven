@@ -234,4 +234,58 @@ class UserServiceImplTest {
     assert(!rendered.contains("password"))
     assert(rendered.contains("testuser"))
   }
+
+  @Test
+  fun `createUserFromInvitation records CREATE audit attributed to new user`() = runBlocking {
+    val request = alphainterplanetary.teven.api.model.invitation.AcceptInvitationRequest(
+      token = "tok",
+      username = "newuser",
+      password = "super-secret",
+      email = "new@example.com",
+      displayName = "New User",
+    )
+    val invitation = alphainterplanetary.teven.core.user.Invitation(
+      id = 55,
+      organizationId = 1,
+      organizationName = "Org",
+      roleId = 2,
+      roleName = "Staff",
+      token = "tok",
+      expiresAt = java.time.OffsetDateTime.now().plusDays(1).toInstant(),
+      usedByUserId = null,
+      createdAt = java.time.OffsetDateTime.now().toInstant(),
+      note = null,
+    )
+    val user = User(
+      userId = 42,
+      username = "newuser",
+      email = "new@example.com",
+      displayName = "New User",
+      passwordHash = "hashed_password",
+    )
+
+    coEvery { userDao.createUser(any()) } returns user
+    coEvery { roleService.assignRoleToUser(42, 2) } returns true
+
+    val userId = userService.createUserFromInvitation(request, invitation)
+
+    assert(userId == 42)
+    val details = io.mockk.slot<kotlinx.serialization.json.JsonObject>()
+    coVerify(exactly = 1) {
+      auditService.recordForActor(
+        actorUserId = 42,
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.USER,
+        entityId = 42,
+        action = alphainterplanetary.teven.core.audit.AuditAction.CREATE,
+        details = capture(details),
+      )
+    }
+    val rendered = details.captured.toString()
+    assert(!rendered.contains("super-secret"))
+    assert(!rendered.contains("hashed_password"))
+    assert(!rendered.contains("password"))
+    assert(rendered.contains("newuser"))
+    assert(rendered.contains("invitationId"))
+  }
 }

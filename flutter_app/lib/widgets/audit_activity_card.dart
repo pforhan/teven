@@ -154,6 +154,7 @@ class _ActivityRow extends StatelessWidget {
       'DELETE' => 'Deleted',
       'RESTORE' => 'Restored',
       'REVOKE' => 'Revoked',
+      'ACCEPT' => 'Accepted',
       _ => action,
     };
   }

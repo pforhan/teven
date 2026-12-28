@@ -132,6 +132,20 @@ class InvitationService(
     // Mark invitation as used
     invitationDao.markInvitationAsUsed(request.token, userId)
 
+    auditService.recordForActor(
+      actorUserId = userId,
+      organizationId = invitation.organizationId,
+      entityType = AuditEntityType.INVITATION,
+      entityId = invitation.id,
+      action = AuditAction.ACCEPT,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Accepted invitation"))
+        put("usedByUserId", JsonPrimitive(userId))
+        put("roleId", JsonPrimitive(invitation.roleId))
+      },
+    )
+
     return AcceptInvitationResponse(success = true, message = "Invitation accepted and user created.")
   }
 
