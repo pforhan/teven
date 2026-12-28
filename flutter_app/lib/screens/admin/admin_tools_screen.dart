@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../providers/organization_controller.dart';
+import '../../providers/organization_list.dart';
 import '../../providers/service_providers.dart';
 import '../../widgets/confirm_dialog.dart';
 
@@ -22,7 +24,7 @@ class _AdminToolsScreenState extends ConsumerState<AdminToolsScreen> {
     final confirmed = await confirmDestructiveAction(
       context,
       title: 'Seed test data?',
-      message: 'This deletes and recreates all TEST_ORG_* organizations and their associated users, events, inventory, and other sample data.',
+      message: 'This deletes and recreates all TEST_ORG_* organizations and their associated users, events, inventory, and other sample data. Your selected organization will be reset to All Organizations.',
       confirmLabel: 'Seed test data',
     );
     if (!confirmed || !mounted) return;
@@ -34,6 +36,12 @@ class _AdminToolsScreenState extends ConsumerState<AdminToolsScreen> {
     });
     try {
       final message = await ref.read(adminServiceProvider).seedTestData();
+      if (!mounted) return;
+      // Seeding deletes and recreates TEST_ORG_* orgs with new IDs, so any
+      // previously selected org may no longer exist. Reset to "All Organizations"
+      // to avoid showing empty/stale data.
+      await ref.read(organizationControllerProvider.notifier).select(null);
+      ref.invalidate(organizationListProvider);
       if (!mounted) return;
       setState(() {
         _seedMessage = message;
