@@ -53,27 +53,43 @@ class InvitationService(
   }
 
   suspend fun generateInvitation(
+    authContext: AuthContext,
     organizationId: Int,
     roleId: Int,
     expiresAt: Instant? = null,
     note: String? = null,
-    callerId: Int,
   ): InvitationResponse {
     val role = roleService.getRoleById(roleId) ?: throw IllegalArgumentException("Role not found")
     if (role.roleName !in listOf("Organizer", "Staff")) {
       throw IllegalArgumentException("Invitations can only be created for Organizer or Staff roles")
     }
 
-    val organization = organizationService.getOrganizationById(organizationId, callerId)
+    val organization = organizationService.getOrganizationById(organizationId, authContext.userId)
       ?: throw IllegalArgumentException("Organization not found")
 
     val token = UUID.randomUUID().toString()
     val expiration = expiresAt ?: now().plus(Duration.ofDays(7)) // Default to 7 days
     val invitation = invitationDao.createInvitation(organizationId, roleId, token, expiration, note)
-    return invitation.copy(
+    val created = invitation.copy(
       roleName = role.roleName,
       organizationName = organization.name
     ).toInvitationResponse()
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organizationId,
+      entityType = AuditEntityType.INVITATION,
+      entityId = created.invitationId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created invitation"))
+        put("roleId", JsonPrimitive(created.roleId))
+        put("roleName", JsonPrimitive(created.roleName))
+        put("expiresAt", JsonPrimitive(created.expiresAt))
+        put("hasNote", JsonPrimitive(!created.note.isNullOrBlank()))
+      },
+    )
+    return created
   }
 
   suspend fun validateInvitation(token: String): ValidateInvitationResponse? {

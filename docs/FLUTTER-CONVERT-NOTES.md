@@ -4535,3 +4535,9 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - Added `InventoryServiceTest` for create/update/deactivate/restore audit recording.
 - Inventory details shows the shared permission-gated `AuditActivityCard`.
 - Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.
+
+## 2026-12-28 — Task 10.78 (invitation create audit)
+
+- Recorded invitation CREATE audit entries in `InvitationService.generateInvitation` (actor from `AuthContext`) with versioned JSON details: roleId/roleName/expiresAt/hasNote only (no token). Revoke remained audited from 10.31.
+- Updated invitation route to pass `AuthContext`; added CREATE audit test and moved `InvitationServiceTest` to the correct package path.
+- Verified: `./teven verify-backend`; `flutter test` not required (no Flutter source changes).

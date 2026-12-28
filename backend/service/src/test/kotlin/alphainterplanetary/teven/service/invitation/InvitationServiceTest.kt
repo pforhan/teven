@@ -14,11 +14,17 @@ import alphainterplanetary.teven.service.organization.OrganizationService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Instant
@@ -95,20 +101,56 @@ class InvitationServiceTest {
 
   @Test
   fun `generate invitation should round trip an offset bearing expiry as an instant`() = runBlocking {
+    val authContext = AuthContext(userId = 1, organizationId = 1, permissions = emptySet())
     coEvery { invitationDao.createInvitation(1, 1, any(), Instant.parse("2026-11-06T10:30:00Z"), null) } returns invitation(
       expiringAt = Instant.parse("2026-11-06T10:30:00Z"),
     )
     coEvery { roleService.getRoleById(1) } returns RoleResponse(roleId = 1, roleName = "Organizer", permissions = emptyList())
-    coEvery { organizationService.getOrganizationById(1, any()) } returns OrganizationResponse(organizationId = 1, name = "Test Org", contactInformation = "Test Contact", timezone = "UTC")
+    coEvery { organizationService.getOrganizationById(1, 1) } returns OrganizationResponse(organizationId = 1, name = "Test Org", contactInformation = "Test Contact", timezone = "UTC")
 
     val response = invitationService.generateInvitation(
+      authContext = authContext,
       organizationId = 1,
       roleId = 1,
       expiresAt = Instant.parse("2026-11-06T10:30:00Z"),
-      callerId = 1,
     )
 
     assertEquals(Instant.parse("2026-11-06T10:30:00Z"), Instant.parse(response.expiresAt))
+  }
+
+  @Test
+  fun `generate invitation records CREATE audit without token`() = runBlocking {
+    val authContext = AuthContext(userId = 7, organizationId = 1, permissions = emptySet())
+    coEvery { invitationDao.createInvitation(1, 1, any(), Instant.parse("2026-11-06T10:30:00Z"), "hi") } returns invitation(
+      expiringAt = Instant.parse("2026-11-06T10:30:00Z"),
+      note = "hi",
+    )
+    coEvery { roleService.getRoleById(1) } returns RoleResponse(roleId = 1, roleName = "Organizer", permissions = emptyList())
+    coEvery { organizationService.getOrganizationById(1, 7) } returns OrganizationResponse(organizationId = 1, name = "Test Org", contactInformation = "Test Contact", timezone = "UTC")
+
+    invitationService.generateInvitation(
+      authContext = authContext,
+      organizationId = 1,
+      roleId = 1,
+      expiresAt = Instant.parse("2026-11-06T10:30:00Z"),
+      note = "hi",
+    )
+
+    val details = slot<JsonObject>()
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.INVITATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.CREATE,
+        details = capture(details),
+      )
+    }
+    assertEquals(1, details.captured["version"]?.jsonPrimitive?.int)
+    assertEquals("Organizer", details.captured["roleName"]?.jsonPrimitive?.content)
+    assertTrue(details.captured["hasNote"]?.jsonPrimitive?.boolean == true)
+    assertFalse(details.captured.toString().contains("\"token\""))
   }
 
   @Test
@@ -148,5 +190,4 @@ class InvitationServiceTest {
     coVerify(exactly = 0) { invitationDao.revokeInvitation(any()) }
     coVerify(exactly = 0) { auditService.record(any(), any(), any(), any(), any(), any()) }
   }
-
 }

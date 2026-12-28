@@ -99,11 +99,11 @@ fun Route.invitationRoutes() {
       }
 
       val invitation = invitationService.generateInvitation(
+        authContext = authContext,
         organizationId = organizationId ?: authContext.organizationId,
         roleId = request.roleId,
         expiresAt = expiresAt,
         note = request.note,
-        callerId = authContext.userId,
       )
       call.respond(success(invitation))
     }
