@@ -5,14 +5,24 @@ import alphainterplanetary.teven.api.model.inventory.CreateInventoryItemRequest
 import alphainterplanetary.teven.api.model.inventory.InventoryItemResponse
 import alphainterplanetary.teven.api.model.inventory.TrackInventoryUsageRequest
 import alphainterplanetary.teven.api.model.inventory.UpdateInventoryItemRequest
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.data.inventory.InventoryDao
 import alphainterplanetary.teven.data.inventory.InventoryStatusFilter
+import alphainterplanetary.teven.service.audit.AuditService
 import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
-class InventoryService(private val inventoryDao: InventoryDao) {
+class InventoryService(
+  private val inventoryDao: InventoryDao,
+  private val auditService: AuditService,
+) {
   suspend fun getInventoryItems(
     authContext: AuthContext,
     organizationId: Int? = null,
@@ -101,7 +111,20 @@ class InventoryService(private val inventoryDao: InventoryDao) {
     // Create a new request with the determined organizationId
     val requestWithOrgId = createInventoryItemRequest.copy(organizationId = organizationIdToUse)
 
-    return inventoryDao.createInventoryItem(requestWithOrgId)
+    val created = inventoryDao.createInventoryItem(requestWithOrgId)
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organization.organizationId,
+      entityType = AuditEntityType.INVENTORY_ITEM,
+      entityId = created.inventoryId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created inventory item"))
+        put("name", JsonPrimitive(created.name))
+      },
+    )
+    return created
   }
 
   suspend fun updateInventoryItem(
@@ -128,7 +151,25 @@ class InventoryService(private val inventoryDao: InventoryDao) {
       updateInventoryItemRequest.copy(organizationId = inventoryItem.organization.organizationId)
     }
 
-    return inventoryDao.updateInventoryItem(inventoryId, requestWithOrgId)
+    val updated = inventoryDao.updateInventoryItem(inventoryId, requestWithOrgId)
+    if (updated != null) {
+      val changes = inventoryChanges(before = inventoryItem, after = updated)
+      if (changes.isNotEmpty()) {
+        auditService.record(
+          authContext = authContext,
+          organizationId = updated.organization.organizationId,
+          entityType = AuditEntityType.INVENTORY_ITEM,
+          entityId = inventoryId,
+          action = AuditAction.UPDATE,
+          details = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("summary", JsonPrimitive("Updated inventory item"))
+            put("changes", JsonObject(changes))
+          },
+        )
+      }
+    }
+    return updated
   }
 
   suspend fun deactivateInventoryItem(authContext: AuthContext, inventoryId: Int): Boolean {
@@ -139,7 +180,22 @@ class InventoryService(private val inventoryDao: InventoryDao) {
       throw IllegalAccessException("User not authorized to delete inventory items outside their organization")
     }
     if (inventoryItem.deletedAt != null) return true
-    return inventoryDao.deactivateInventoryItem(inventoryId)
+    val deactivated = inventoryDao.deactivateInventoryItem(inventoryId)
+    if (deactivated) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = inventoryItem.organization.organizationId,
+        entityType = AuditEntityType.INVENTORY_ITEM,
+        entityId = inventoryId,
+        action = AuditAction.DELETE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Deactivated inventory item"))
+          put("name", JsonPrimitive(inventoryItem.name))
+        },
+      )
+    }
+    return deactivated
   }
 
   suspend fun restoreInventoryItem(authContext: AuthContext, inventoryId: Int): InventoryItemResponse? {
@@ -155,7 +211,22 @@ class InventoryService(private val inventoryDao: InventoryDao) {
     }
     if (inventoryItem.deletedAt == null) return inventoryItem
     inventoryDao.restoreInventoryItem(inventoryId)
-    return inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = false)
+    val restored = inventoryDao.getInventoryItemById(inventoryId, includeDeactivated = false)
+    if (restored != null) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = restored.organization.organizationId,
+        entityType = AuditEntityType.INVENTORY_ITEM,
+        entityId = inventoryId,
+        action = AuditAction.RESTORE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Restored inventory item"))
+          put("name", JsonPrimitive(restored.name))
+        },
+      )
+    }
+    return restored
   }
 
   suspend fun deleteInventoryItem(authContext: AuthContext, inventoryId: Int): Boolean =
@@ -176,5 +247,43 @@ class InventoryService(private val inventoryDao: InventoryDao) {
       throw IllegalAccessException("User not authorized to track inventory usage for items outside their organization")
     }
     return inventoryDao.trackInventoryUsage(inventoryId, trackInventoryUsageRequest)
+  }
+
+  private fun inventoryChanges(before: InventoryItemResponse, after: InventoryItemResponse): Map<String, JsonObject> {
+    val changes = linkedMapOf<String, JsonObject>()
+
+    fun scalar(name: String, old: Any?, new: Any?) {
+      if (old != new) {
+        changes[name] = buildJsonObject {
+          put("from", jsonValue(old))
+          put("to", jsonValue(new))
+        }
+      }
+    }
+
+    scalar("name", before.name, after.name)
+    scalar("description", before.description, after.description)
+    scalar("quantity", before.quantity, after.quantity)
+    if (before.organization.organizationId != after.organization.organizationId) {
+      changes["organization"] = buildJsonObject {
+        put("from", buildJsonObject {
+          put("id", JsonPrimitive(before.organization.organizationId))
+          put("name", JsonPrimitive(before.organization.name))
+        })
+        put("to", buildJsonObject {
+          put("id", JsonPrimitive(after.organization.organizationId))
+          put("name", JsonPrimitive(after.organization.name))
+        })
+      }
+    }
+    return changes
+  }
+
+  private fun jsonValue(value: Any?): kotlinx.serialization.json.JsonElement = when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    else -> JsonPrimitive(value.toString())
   }
 }

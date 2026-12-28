@@ -13,6 +13,7 @@ import '../../providers/auth_controller.dart';
 import '../../providers/service_providers.dart';
 import '../../providers/time_zone_controller.dart';
 import '../../routing/app_router.dart';
+import '../../widgets/audit_activity_card.dart';
 import '../../widgets/error_display.dart';
 import '../../widgets/record_link_button.dart';
 
@@ -306,6 +307,17 @@ class _InventoryDetailsScreenState
                   ],
                 ),
               ),
+              if (gate.hasAny(const [
+                Permission.viewAuditOrganization,
+                Permission.viewAuditGlobal,
+              ])) ...[
+                const SizedBox(height: 16),
+                AuditActivityCard(
+                  entityType: 'INVENTORY_ITEM',
+                  entityId: item.inventoryId,
+                  organizationId: item.organization.organizationId,
+                ),
+              ],
             ],
           ),
         ),

@@ -42,7 +42,7 @@ val appModule = module {
   single { EventDao(get()) }
   single { InventoryDao(get()) }
   single { EventService(get(), get(), get(), get(), get(), get()) }
-  single { InventoryService(get()) }
+  single { InventoryService(get(), get()) }
   single { ReportDao() }
   single { ReportService(get()) }
   single { RoleDao() }

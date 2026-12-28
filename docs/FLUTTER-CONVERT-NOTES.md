@@ -4528,3 +4528,10 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - Added `CustomerServiceTest` for create/update/no-op/delete/restore audit recording.
 - Extracted shared permission-gated `AuditActivityCard` widget and used it in customer details and event details.
 - Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.
+
+## 2026-12-28 — Task 10.75 (inventory audit tracking)
+
+- Applied 10.63/10.74 audit template to inventory: `InventoryService` now records CREATE/UPDATE/DELETE (soft-deactivate)/RESTORE via shared audit (`AuditEntityType.INVENTORY_ITEM`) with versioned JSON details; UPDATE stores a field diff and skips no-op updates.
+- Added `InventoryServiceTest` for create/update/deactivate/restore audit recording.
+- Inventory details shows the shared permission-gated `AuditActivityCard`.
+- Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.
