@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/url_strategy.dart';
@@ -22,7 +22,10 @@ class TevenApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: TevenTheme.light(),
       routerConfig: ref.watch(routerProvider),
-      builder: (context, child) => _AuthGate(child: child),
+      builder: (context, child) {
+        // ignore: deprecated_member_use
+        return MaterialUiCompatibilityBridge(child: _AuthGate(child: child));
+      },
     );
   }
 }

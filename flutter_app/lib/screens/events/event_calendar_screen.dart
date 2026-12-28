@@ -1,6 +1,8 @@
 import 'dart:async' show unawaited;
 
-import 'package:flutter/material.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -377,137 +379,145 @@ class _CalendarGrid extends ConsumerWidget {
       readerToday.day,
     );
 
-    return TableCalendar<EventResponse>(
-      focusedDay: focusedMonth,
-      firstDay: DateTime.utc(2000, 1, 1),
-      lastDay: DateTime.utc(2100, 12, 31),
-      // Sunday, which is the first day of the week the calendar this replaced
-      // used — and the one setting carried over without deciding anything.
-      startingDayOfWeek: StartingDayOfWeek.sunday,
-      // Without this the header renders a format button offering the week and
-      // two-week views — exactly what drops.
-      availableCalendarFormats: const {CalendarFormat.month: 'Month'},
-      calendarFormat: CalendarFormat.month,
-      headerVisible: false,
-      // **No gestures, and the reason is that the calendar was taking over
-      // the page's scrolling.**
-      //
-      // The default is `AvailableGestures.all`, which gives the month grid a
-      // horizontal swipe. The grid is a `PageView`, and a `PageView` answers
-      // *scroll signals* as well as drags — so a trackpad's horizontal
-      // component slid the month sideways mid-scroll, and a sliver of the
-      // neighbouring month appeared at the right edge of a grid whose days
-      // were all already on screen.
-      //
-      // Worse, the grid claimed the signal: `Scrollable` only registers
-      // interest in a scroll event if it would actually scroll, and a
-      // horizontal `Scrollable` scrolls on the *x* component of the delta.
-      // So a diagonal scroll was taken by the calendar and not by the page.
-      //
-      // `AvailableGestures.none` gives the `PageView`
-      // `NeverScrollableScrollPhysics`, which opts out of both. The month is
-      // still reachable from the header's chevrons — which is how it was
-      // reached before, since a month grid has no time axis to swipe along.
-      availableGestures: AvailableGestures.none,
-      headerStyle: const HeaderStyle(
-        formatButtonVisible: false,
-        titleCentered: false,
-        leftChevronIcon: Tooltip(
-          message: 'Previous month',
-          child: Icon(Icons.chevron_left),
+    // `table_calendar` still imports `package:flutter/material.dart`, so its
+    // InkWell header buttons look up a legacy Material ancestor. The
+    // MaterialUiCompatibilityBridge in the app shell covers theme/localization,
+    // but not this ancestor lookup. See the "Missing ancestor widgets" section
+    // of the material_ui migration guide.
+    return legacy.Material(
+      type: legacy.MaterialType.transparency,
+      child: TableCalendar<EventResponse>(
+        focusedDay: focusedMonth,
+        firstDay: DateTime.utc(2000, 1, 1),
+        lastDay: DateTime.utc(2100, 12, 31),
+        // Sunday, which is the first day of the week the calendar this replaced
+        // used — and the one setting carried over without deciding anything.
+        startingDayOfWeek: StartingDayOfWeek.sunday,
+        // Without this the header renders a format button offering the week and
+        // two-week views — exactly what drops.
+        availableCalendarFormats: const {CalendarFormat.month: 'Month'},
+        calendarFormat: CalendarFormat.month,
+        headerVisible: false,
+        // **No gestures, and the reason is that the calendar was taking over
+        // the page's scrolling.**
+        //
+        // The default is `AvailableGestures.all`, which gives the month grid a
+        // horizontal swipe. The grid is a `PageView`, and a `PageView` answers
+        // *scroll signals* as well as drags — so a trackpad's horizontal
+        // component slid the month sideways mid-scroll, and a sliver of the
+        // neighbouring month appeared at the right edge of a grid whose days
+        // were all already on screen.
+        //
+        // Worse, the grid claimed the signal: `Scrollable` only registers
+        // interest in a scroll event if it would actually scroll, and a
+        // horizontal `Scrollable` scrolls on the *x* component of the delta.
+        // So a diagonal scroll was taken by the calendar and not by the page.
+        //
+        // `AvailableGestures.none` gives the `PageView`
+        // `NeverScrollableScrollPhysics`, which opts out of both. The month is
+        // still reachable from the header's chevrons — which is how it was
+        // reached before, since a month grid has no time axis to swipe along.
+        availableGestures: AvailableGestures.none,
+        headerStyle: const HeaderStyle(
+          formatButtonVisible: false,
+          titleCentered: false,
+          leftChevronIcon: Tooltip(
+            message: 'Previous month',
+            child: Icon(Icons.chevron_left),
+          ),
+          rightChevronIcon: Tooltip(
+            message: 'Next month',
+            child: Icon(Icons.chevron_right),
+          ),
         ),
-        rightChevronIcon: Tooltip(
-          message: 'Next month',
-          child: Icon(Icons.chevron_right),
-        ),
-      ),
-      // Tall enough for the day number plus [kMaxEventsPerDay] bars. The
-      // height is a budget rather than a preference — `table_calendar` gives
-      // every cell a fixed row and clips whatever does not fit — and the
-      // budget used to be short: at 64 it held the number and two bars, and a
-      // third bar was cut off mid-height along with the "+N more" line a
-      // busy day draws.
-      rowHeight: _rowHeight,
-      // The weekday header's own rules, and the labels that go with them.
-      daysOfWeekStyle: _daysOfWeekStyle,
-      // `DayBuilder` cells rather than the package's own, and the reason is
-      // `#e7f0f7` is a *background* behind the whole cell, and
-      // `CalendarStyle` in table_calendar 3.3.0 offers only `todayDecoration` —
-      // a small dot — with no full-cell highlight option. Writing the cell is
-      // the only way to get a full-cell highlight at all. "Today" is the reader's
-      // zone, which may differ from the device's.
-      calendarBuilders: CalendarBuilders<EventResponse>(
-        defaultBuilder: (context, day, focusedDay) => _DayCell(
-          day: day,
-          isToday: isSameDay(day, readerTodayDate),
-          onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
-        ),
-        outsideBuilder: (context, day, focusedDay) => _DayCell(
-          day: day,
-          outside: true,
-          onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
-        ),
-        todayBuilder: (context, day, focusedDay) => _DayCell(
-          day: day,
-          isToday: isSameDay(day, readerTodayDate),
-          onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
-        ),
-        // The weekday row is written by hand, and the reason is the rules:
-        // see [_DayOfWeekCell].
-        dowBuilder: (context, day) => _DayOfWeekCell(day: day),
-        markerBuilder: (context, day, dayEvents) {
-          if (dayEvents.isEmpty) return null;
-          // `left`/`right`/`bottom` rather than `Positioned.fill`, which leaves
-          // them null — an unbounded width, against a bar that asks for
-          // `double.infinity`. `top` is the one edge that is not flush.
-          return Positioned(
-            // Keyed on the day, so "the bars for the 21st" is one findable
-            // widget. Without it, asserting that an event landed on *its* day
-            // rather than a neighbouring one means walking table_calendar's own
-            // layout — a `TableRow` that is not in the element tree, a
-            // `TableCell` that does not exist, and a week `Table` shared by
-            // seven days. Three plausible ancestors and none of them answers the
-            // question; this one does.
-            key: ValueKey(eventMarkerKey(day)),
-            left: 0,
-            right: 0,
-            // The bars start where the number's own line box ends, which is
-            // what [_dayNumberHeight] is sized for. There is no gap on top of
-            // this: the number's box already provides one.
-            top: _dayNumberHeight,
-            bottom: 0,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final event in dayEvents.take(kMaxEventsPerDay))
-                  _EventPill(
-                    key: ValueKey(eventPillKey(event.eventId)),
-                    event: event,
-                    currentUserId: currentUserId,
-                    readerZone: readerZone,
-                    canAssignToEventsSelf: canAssignToEventsSelf,
-                    canManageGlobal: canManageGlobal,
-                    canManageOrg: canManageOrg,
-                    userOrganizationId: userOrgId,
-                  ),
-                if (dayEvents.length > kMaxEventsPerDay)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6, top: 1),
-                    child: Text(
-                      '+${dayEvents.length - kMaxEventsPerDay} more',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.outline,
+        // Tall enough for the day number plus [kMaxEventsPerDay] bars. The
+        // height is a budget rather than a preference — `table_calendar` gives
+        // every cell a fixed row and clips whatever does not fit — and the
+        // budget used to be short: at 64 it held the number and two bars, and a
+        // third bar was cut off mid-height along with the "+N more" line a
+        // busy day draws.
+        rowHeight: _rowHeight,
+        // The weekday header's own rules, and the labels that go with them.
+        daysOfWeekStyle: _daysOfWeekStyle,
+        // `DayBuilder` cells rather than the package's own, and the reason is
+        // `#e7f0f7` is a *background* behind the whole cell, and
+        // `CalendarStyle` in table_calendar 3.3.0 offers only `todayDecoration` —
+        // a small dot — with no full-cell highlight option. Writing the cell is
+        // the only way to get a full-cell highlight at all. "Today" is the reader's
+        // zone, which may differ from the device's.
+        calendarBuilders: CalendarBuilders<EventResponse>(
+          defaultBuilder: (context, day, focusedDay) => _DayCell(
+            day: day,
+            isToday: isSameDay(day, readerTodayDate),
+            onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
+          ),
+          outsideBuilder: (context, day, focusedDay) => _DayCell(
+            day: day,
+            outside: true,
+            onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
+          ),
+          todayBuilder: (context, day, focusedDay) => _DayCell(
+            day: day,
+            isToday: isSameDay(day, readerTodayDate),
+            onViewDay: () => context.go(AppRoutes.eventDayUrlForDay(day)),
+          ),
+          // The weekday row is written by hand, and the reason is the rules:
+          // see [_DayOfWeekCell].
+          dowBuilder: (context, day) => _DayOfWeekCell(day: day),
+          markerBuilder: (context, day, dayEvents) {
+            if (dayEvents.isEmpty) return null;
+            // `left`/`right`/`bottom` rather than `Positioned.fill`, which leaves
+            // them null — an unbounded width, against a bar that asks for
+            // `double.infinity`. `top` is the one edge that is not flush.
+            return Positioned(
+              // Keyed on the day, so "the bars for the 21st" is one findable
+              // widget. Without it, asserting that an event landed on *its* day
+              // rather than a neighbouring one means walking table_calendar's own
+              // layout — a `TableRow` that is not in the element tree, a
+              // `TableCell` that does not exist, and a week `Table` shared by
+              // seven days. Three plausible ancestors and none of them answers the
+              // question; this one does.
+              key: ValueKey(eventMarkerKey(day)),
+              left: 0,
+              right: 0,
+              // The bars start where the number's own line box ends, which is
+              // what [_dayNumberHeight] is sized for. There is no gap on top of
+              // this: the number's box already provides one.
+              top: _dayNumberHeight,
+              bottom: 0,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final event in dayEvents.take(kMaxEventsPerDay))
+                    _EventPill(
+                      key: ValueKey(eventPillKey(event.eventId)),
+                      event: event,
+                      currentUserId: currentUserId,
+                      readerZone: readerZone,
+                      canAssignToEventsSelf: canAssignToEventsSelf,
+                      canManageGlobal: canManageGlobal,
+                      canManageOrg: canManageOrg,
+                      userOrganizationId: userOrgId,
+                    ),
+                  if (dayEvents.length > kMaxEventsPerDay)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, top: 1),
+                      child: Text(
+                        '+${dayEvents.length - kMaxEventsPerDay} more',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
+        eventLoader: (day) => byDay[formatLocalDate(day)] ?? const [],
+        onDaySelected: onDaySelected,
+        onPageChanged: onPageChanged,
       ),
-      eventLoader: (day) => byDay[formatLocalDate(day)] ?? const [],
-      onDaySelected: onDaySelected,
-      onPageChanged: onPageChanged,
     );
   }
 }

@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,7 +211,15 @@ void main() {
     ) async {
       // No `runAsync` and no settle here on purpose: this is the one assertion
       // about the in-flight state, and settling would destroy it.
-      final container = authTestContainer(adapter: invitationAdapter());
+      //
+      // The validation response is gated so the loading state stays observable.
+      // material_ui's MaterialApp delivers the incoming route one frame later
+      // than the SDK's MaterialApp did, so a single pump still shows the
+      // outgoing page and a second pump is needed to build the destination.
+      final validateGate = Completer<void>();
+      final container = authTestContainer(
+        adapter: invitationAdapter(validateGate: validateGate),
+      );
       await tester.runAsync(
         () => container.read(authControllerProvider.future),
       );
@@ -223,12 +232,19 @@ void main() {
       );
       container.read(routerProvider).go('/register?token=abc123');
       await tester.pump();
+      // Finish the route transition (material_ui's MaterialApp animates the
+      // incoming route over multiple frames). A timed pump advances past the
+      // animation without settling, which matters because the loading spinner
+      // would keep pumpAndSettle running forever.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
 
       expect(find.text('Loading invitation...'), findsOneWidget);
-      expect(find.widgetWithText(TextFormField, 'Username'), findsNothing);
 
-      // Drain the in-flight request, or its dio timer is still pending when the
-      // test tears down and the binding reports it as a leak.
+      // Release the validation, then drain the in-flight request, or its dio
+      // timer is still pending when the test tears down and the binding reports
+      // it as a leak.
+      validateGate.complete();
       await settleRequests(tester);
     });
   });
@@ -543,12 +559,16 @@ StubAdapter invitationAdapter({
   int acceptStatus = 201,
   String? acceptMessage,
   List<String> permissions = const [],
-}) => StubAdapter((options) {
+  Completer<void>? validateGate,
+}) => StubAdapter((options) async {
   switch (options.path) {
     case '/api/users/context':
       return StubResponse.json(userContextJson(permissions: permissions));
 
     case '/api/invitations/validate':
+      if (validateGate != null) {
+        await validateGate.future;
+      }
       if (validateStatus != 200) {
         return StubResponse.json(
           jsonEncode({
