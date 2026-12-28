@@ -38,8 +38,24 @@ fun Route.organizationRoutes() {
           call.respond(HttpStatusCode.BadRequest, failure("Invalid organization ID"))
           return@delete
         }
-        if (organizationService.deleteOrganization(organizationId)) {
+        val authContext = requireAuthContext()
+        if (organizationService.deleteOrganization(organizationId, authContext.userId)) {
           call.respond(HttpStatusCode.NoContent)
+        } else {
+          call.respond(HttpStatusCode.NotFound, failure("Organization not found"))
+        }
+      }
+
+      post("/{organization_id}/restore") {
+        val organizationId = call.parameters["organization_id"]?.toIntOrNull()
+        if (organizationId == null) {
+          call.respond(HttpStatusCode.BadRequest, failure("Invalid organization ID"))
+          return@post
+        }
+        val authContext = requireAuthContext()
+        val restored = organizationService.restoreOrganization(organizationId, authContext.userId)
+        if (restored != null) {
+          call.respond(HttpStatusCode.OK, success(restored))
         } else {
           call.respond(HttpStatusCode.NotFound, failure("Organization not found"))
         }
@@ -78,13 +94,15 @@ fun Route.organizationRoutes() {
         val offset = call.request.queryParameters["offset"]?.toLongOrNull()
         val sortBy = call.request.queryParameters["sortBy"]
         val sortOrder = call.request.queryParameters["sortOrder"]
+        val status = call.request.queryParameters["status"]
 
         val organizations = organizationService.getOrganizations(
           search = search,
           limit = limit,
           offset = offset,
           sortBy = sortBy,
-          sortOrder = sortOrder
+          sortOrder = sortOrder,
+          status = status,
         )
         call.respond(HttpStatusCode.OK, success(organizations))
       }

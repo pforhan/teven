@@ -3,9 +3,12 @@ package alphainterplanetary.teven.service.invitation
 import alphainterplanetary.teven.api.model.invitation.AcceptInvitationRequest
 import alphainterplanetary.teven.api.model.invitation.InvitationResponse
 import alphainterplanetary.teven.api.model.invitation.ValidateInvitationResponse
+import alphainterplanetary.teven.core.BadRequestException
+import alphainterplanetary.teven.core.Constants
 import alphainterplanetary.teven.core.audit.AuditAction
 import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
+import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission.MANAGE_INVITATIONS_GLOBAL
 import alphainterplanetary.teven.core.service.RoleService
 import alphainterplanetary.teven.core.service.UserService
@@ -19,6 +22,7 @@ import alphainterplanetary.teven.data.invitation.InvitationDao
 import alphainterplanetary.teven.data.invitation.InvitationStatusFilter
 import alphainterplanetary.teven.service.audit.AuditService
 import alphainterplanetary.teven.service.organization.OrganizationService
+import io.ktor.http.HttpStatusCode
 import java.time.Clock
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -66,6 +70,9 @@ class InvitationService(
 
     val organization = organizationService.getOrganizationById(organizationId, authContext.userId)
       ?: throw IllegalArgumentException("Organization not found")
+    if (organization.deletedAt != null) {
+      throw BadRequestException("Organization is deactivated.")
+    }
 
     val token = UUID.randomUUID().toString()
     val expiration = expiresAt ?: now().plus(Duration.ofDays(7)) // Default to 7 days
@@ -95,6 +102,9 @@ class InvitationService(
   suspend fun validateInvitation(token: String): ValidateInvitationResponse? {
     val invitation = invitationDao.getInvitationByToken(token)
     return if (invitation != null && invitation.expiresAt.isAfter(now()) && invitation.usedByUserId == null) {
+      if (organizationService.isOrganizationDisabled(invitation.organizationId)) {
+        throw AuthorizationException(HttpStatusCode.Forbidden, Constants.ORGANIZATION_DISABLED)
+      }
       ValidateInvitationResponse(
         organizationId = invitation.organizationId,
         organizationName = invitation.organizationName,
@@ -109,6 +119,9 @@ class InvitationService(
   suspend fun acceptInvitation(request: AcceptInvitationRequest): AcceptInvitationResponse {
     val invitation = invitationDao.getInvitationByToken(request.token)
       ?: return AcceptInvitationResponse(success = false, message = "Invalid or expired invitation token.")
+    if (organizationService.isOrganizationDisabled(invitation.organizationId)) {
+      throw AuthorizationException(HttpStatusCode.Forbidden, Constants.ORGANIZATION_DISABLED)
+    }
 
     if (invitation.expiresAt.isBefore(now())) {
       return AcceptInvitationResponse(success = false, message = "Invitation has expired.")

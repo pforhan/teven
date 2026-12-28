@@ -40,6 +40,8 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   );
   client.onUnauthorized = (error) =>
       ref.read(unauthorizedRedirectProvider.notifier).report(error);
+  client.onOrganizationDisabled = (error) =>
+      ref.read(organizationDisabledRedirectProvider.notifier).report(error);
   ref.onDispose(client.close);
   return client;
 });

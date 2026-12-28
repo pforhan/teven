@@ -80,11 +80,16 @@ class ApiClient {
   /// tests observe the exception rather than a redirect.
   void Function(UnauthorizedException error)? onUnauthorized;
 
-  /// Reports a 401 to [onUnauthorized], then throws [error].
+  /// Invoked once per disabled-organization 403, before the exception propagates.
+  void Function(OrganizationDisabledException error)? onOrganizationDisabled;
+
+  /// Reports a 401/org-disabled to callbacks, then throws [error].
   Never _fail(Response<dynamic> response, int status) {
     final error = _errorFor(response, status);
     if (error is UnauthorizedException) {
       onUnauthorized?.call(error);
+    } else if (error is OrganizationDisabledException) {
+      onOrganizationDisabled?.call(error);
     }
     throw error;
   }
@@ -253,6 +258,12 @@ class ApiClient {
         if (status == 401) {
           return UnauthorizedException(
             message: apiError.message,
+            details: apiError.details,
+            statusCode: status,
+          );
+        }
+        if (status == 403 && apiError.message == 'organization_disabled') {
+          return OrganizationDisabledException(
             details: apiError.details,
             statusCode: status,
           );

@@ -269,7 +269,7 @@ void main() {
         await tester.tap(find.byIcon(Icons.delete).first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Delete organization'), findsOneWidget);
+        expect(find.text('Disable organization'), findsOneWidget);
         // `window.confirm` did not say which organization; this does.
         expect(find.textContaining('Initech'), findsWidgets);
 
@@ -277,25 +277,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(adapter.requests.where((o) => o.method == 'DELETE'), isEmpty);
-        expect(find.text('Delete organization'), findsNothing);
+        expect(find.text('Disable organization'), findsNothing);
       },
     );
 
-    testWidgets('confirming deletes and refetches', (tester) async {
+    testWidgets('confirming disables and refetches', (tester) async {
       final adapter = organizationAdapter();
       await openOrganizations(tester, adapter);
       await hoverFirstRow(tester);
 
       await tester.tap(find.byIcon(Icons.delete).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(TextButton, 'Disable'));
       await settleRequests(tester);
 
       expect(
         adapter.requests.where((o) => o.method == 'DELETE').map((o) => o.path),
         ['/api/organizations/1'],
       );
-      // the original organization list screen re-fetched after deleting.
+      // Refetch after disabling.
       expect(screenRequests(adapter), hasLength(2));
     });
   });

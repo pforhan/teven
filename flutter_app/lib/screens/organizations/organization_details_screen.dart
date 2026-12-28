@@ -132,6 +132,7 @@ class _OrganizationDetailsScreenState
     }
 
     final canEdit = _canEdit(gate, organization);
+    final isDisabled = organization.deletedAt != null;
 
     return Scaffold(
       body: SelectionArea(
@@ -159,7 +160,7 @@ class _OrganizationDetailsScreenState
                           : 'Back to Profile',
                     ),
                   ),
-                  if (canEdit)
+                  if (canEdit && !isDisabled)
                     OutlinedButton.icon(
                       onPressed: () => context.go(
                         AppRoutes.organizationEditPath(
@@ -172,6 +173,16 @@ class _OrganizationDetailsScreenState
                 ],
               ),
               const SizedBox(height: 16),
+              if (isDisabled) ...[
+                const MaterialBanner(
+                  content: Text(
+                    'This organization is disabled. Users in this organization cannot access it until it is restored.',
+                  ),
+                  leading: Icon(Icons.warning_amber_rounded),
+                  actions: [SizedBox.shrink()],
+                ),
+                const SizedBox(height: 16),
+              ],
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -194,6 +205,7 @@ class _OrganizationDetailsScreenState
                     Text(
                       'Contact Information: ${organization.contactInformation}',
                     ),
+                    if (isDisabled) const Text('Status: Disabled'),
                   ],
                 ),
               ),

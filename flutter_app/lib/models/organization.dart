@@ -14,6 +14,7 @@ abstract class OrganizationResponse with _$OrganizationResponse {
     required String name,
     @Default('') String contactInformation,
     required String timezone,
+    String? deletedAt,
   }) = _OrganizationResponse;
 
   factory OrganizationResponse.fromJson(Map<String, dynamic> json) =>

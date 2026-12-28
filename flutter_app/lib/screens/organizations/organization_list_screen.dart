@@ -45,13 +45,13 @@ class _OrganizationListScreenState
   String _searchTerm = '';
   String _sortBy = 'name';
   SortOrder _sortOrder = SortOrder.asc;
+  String _statusFilter = 'active';
 
-  /// The query built during the last build, kept so the delete handler can reach
-  /// the same provider the screen is watching. See the customer screen for why
-  /// rebuilding it in the handler would be a second copy of the scoping rules.
+  /// The query built during the last build, kept so mutation handlers can reach
+  /// the same provider the screen is watching.
   ListQuery? _query;
 
-  /// An error from a mutation — a failed delete. The fetch's error lives in the
+  /// An error from a mutation (disable/restore). The fetch's error lives in the
   /// provider.
   ApiException? _actionError;
 
@@ -70,14 +70,17 @@ class _OrganizationListScreenState
     });
   }
 
-  /// The delete confirmation.
+  /// Disables (soft-deletes) an organization. Child records remain intact and
+  /// the organization can be restored by a global organization manager.
   Future<void> _confirmDelete(OrganizationResponse organization) async {
     final confirmed = await confirmDestructiveAction(
       context,
-      title: 'Delete organization',
+      title: 'Disable organization',
+      confirmLabel: 'Disable',
       message:
-          'Are you sure you want to delete ${organization.name}? This cannot '
-          'be undone.',
+          'Are you sure you want to disable ${organization.name}? Users in this '
+          'organization will lose access until it is restored. Organization data '
+          'will be retained and can be restored later.',
     );
 
     if (!confirmed || !mounted) return;
@@ -86,8 +89,18 @@ class _OrganizationListScreenState
       await ref
           .read(organizationServiceProvider)
           .deleteOrganization(organization.organizationId);
-      // `fetchOrganizations` in the original — a reload back to the first
-      // page. See `PagedListController.reload`.
+      await ref.read(organizationPageProvider(_query!).notifier).reload();
+      setState(() => _actionError = null);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _actionError = error);
+    }
+  }
+
+  Future<void> _restoreOrganization(OrganizationResponse organization) async {
+    try {
+      await ref
+          .read(organizationServiceProvider)
+          .restoreOrganization(organization.organizationId);
       await ref.read(organizationPageProvider(_query!).notifier).reload();
       setState(() => _actionError = null);
     } on ApiException catch (error) {
@@ -99,18 +112,15 @@ class _OrganizationListScreenState
   ///
   /// **`limit` and `offset` are deliberately absent** — they belong to
   /// `PagedListController`, which applies the page size and advances the offset
-  /// itself. See the customer screen for why.
+  /// itself.
   ///
-  /// **And note what is missing from this one: `organizationId`.** Every other
-  /// list screen scopes by the super-admin's selection, and copying that line
-  /// here — the obvious way to make this screen match its three siblings — would
-  /// hide every organization but one from the list whose entire job is to show
-  /// all of them. See the class doc comment. The original screen passed only the
-  /// page, search, and sort parameters, and so does this.
-  ListQuery _buildQuery() => ListQuery(
+  /// **No organization scoping is applied to its own query, and that is
+  /// deliberate.** This screen manages organizations globally.
+  ListQuery _buildQuery({required bool canManage}) => ListQuery(
     search: _searchTerm.isEmpty ? null : _searchTerm,
     sortBy: _sortBy,
     sortOrder: _sortOrder,
+    status: canManage ? _statusFilter : null,
   );
 
   List<ListColumn<OrganizationResponse>> _columns() => [
@@ -118,11 +128,25 @@ class _OrganizationListScreenState
       key: 'name',
       label: 'Name',
       sortable: true,
-      render: (context, organization) => RecordLinkButton(
-        label: organization.name,
-        onPressed: () => context.go(
-          AppRoutes.organizationDetailsPath(organization.organizationId),
-        ),
+      render: (context, organization) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: RecordLinkButton(
+              label: organization.name,
+              onPressed: () => context.go(
+                AppRoutes.organizationDetailsPath(organization.organizationId),
+              ),
+            ),
+          ),
+          if (organization.deletedAt != null) ...[
+            const SizedBox(width: 8),
+            const Chip(
+              label: Text('Disabled'),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ],
       ),
     ),
     ListColumn<OrganizationResponse>(
@@ -142,7 +166,7 @@ class _OrganizationListScreenState
     final gate = ref.watch(permissionGateProvider);
     final canManage = gate.has(Permission.manageOrganizationsGlobal);
 
-    final query = _buildQuery();
+    final query = _buildQuery(canManage: canManage);
     _query = query;
     final actionError = _actionError;
 
@@ -171,8 +195,30 @@ class _OrganizationListScreenState
                   : null,
             ),
             const SizedBox(height: 16),
-            DebouncedSearchField(
-              onChanged: (value) => setState(() => _searchTerm = value),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 420,
+                  child: DebouncedSearchField(
+                    onChanged: (value) => setState(() => _searchTerm = value),
+                  ),
+                ),
+                if (canManage)
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'active', label: Text('Active')),
+                      ButtonSegment(value: 'deleted', label: Text('Disabled')),
+                      ButtonSegment(value: 'all', label: Text('All')),
+                    ],
+                    selected: {_statusFilter},
+                    onSelectionChanged: (selection) {
+                      setState(() => _statusFilter = selection.first);
+                    },
+                  ),
+              ],
             ),
             const SizedBox(height: 16),
             if (actionError != null) ...[
@@ -188,31 +234,39 @@ class _OrganizationListScreenState
               columns: _columns(),
               idOf: (organization) => organization.organizationId,
               emptyMessage: 'No organizations found.',
-              // Only reaches the footer, to word its count. Same test as the one
-              // `_buildQuery` uses to decide whether to send `search` at all, so
-              // the label cannot claim a filter the request did not apply.
-              filtered: _searchTerm.isNotEmpty,
+              filtered: _searchTerm.isNotEmpty || _statusFilter != 'active',
               sortBy: _sortBy,
               sortOrder: _sortOrder,
               onSort: _onSort,
               actions: canManage
-                  ? (context, organization) => [
-                      ListRowAction(
-                        icon: Icons.edit,
-                        label: 'Edit',
-                        onPressed: () => context.go(
-                          AppRoutes.organizationEditPath(
-                            organization.organizationId,
+                  ? (context, organization) {
+                      if (organization.deletedAt != null) {
+                        return [
+                          ListRowAction(
+                            icon: Icons.restore,
+                            label: 'Restore',
+                            onPressed: () => _restoreOrganization(organization),
+                          ),
+                        ];
+                      }
+                      return [
+                        ListRowAction(
+                          icon: Icons.edit,
+                          label: 'Edit',
+                          onPressed: () => context.go(
+                            AppRoutes.organizationEditPath(
+                              organization.organizationId,
+                            ),
                           ),
                         ),
-                      ),
-                      ListRowAction(
-                        icon: Icons.delete,
-                        label: 'Delete',
-                        isDestructive: true,
-                        onPressed: () => _confirmDelete(organization),
-                      ),
-                    ]
+                        ListRowAction(
+                          icon: Icons.delete,
+                          label: 'Disable',
+                          isDestructive: true,
+                          onPressed: () => _confirmDelete(organization),
+                        ),
+                      ];
+                    }
                   : null,
             ),
           ],

@@ -106,6 +106,13 @@ class OrganizationService {
   /// Answers `204 NoContent`, so there is no payload to decode.
   Future<void> deleteOrganization(int organizationId) =>
       _client.delete('/api/organizations/$organizationId');
+
+  Future<OrganizationResponse> restoreOrganization(int organizationId) =>
+      _client.post<OrganizationResponse>(
+        '/api/organizations/$organizationId/restore',
+        decode: (json) =>
+            OrganizationResponse.fromJson(json! as Map<String, dynamic>),
+      );
 }
 
 /// Customers.

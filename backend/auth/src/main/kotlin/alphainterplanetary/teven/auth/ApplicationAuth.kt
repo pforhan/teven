@@ -1,6 +1,7 @@
 package alphainterplanetary.teven.auth
 
 import alphainterplanetary.teven.api.model.common.failure
+import alphainterplanetary.teven.core.Constants
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.JwtConfig
@@ -14,6 +15,7 @@ import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.response.respond
+import io.ktor.util.AttributeKey
 
 class ApplicationAuth(
   private val jwtConfig: JwtConfig,
@@ -41,7 +43,10 @@ class ApplicationAuth(
                     organizationId = context.user.organization.organizationId,
                     permissions = context.permissions.map { Permission.valueOf(it) }.toSet()
                   )
-                } catch (_: AuthorizationException) {
+                } catch (e: AuthorizationException) {
+                  if (e.message == Constants.ORGANIZATION_DISABLED) {
+                    attributes.put(ORG_DISABLED_KEY, true)
+                  }
                   null
                 } catch (_: NoSuchElementException) {
                   null
@@ -54,14 +59,25 @@ class ApplicationAuth(
             }
           }
           challenge { _, _ ->
-            call.respond(
-              HttpStatusCode.Unauthorized,
-              failure("Token is not valid or has expired")
-            )
+            if (call.attributes.getOrNull(ORG_DISABLED_KEY) == true) {
+              call.respond(
+                HttpStatusCode.Forbidden,
+                failure(Constants.ORGANIZATION_DISABLED)
+              )
+            } else {
+              call.respond(
+                HttpStatusCode.Unauthorized,
+                failure("Token is not valid or has expired")
+              )
+            }
           }
         }
       }
 
     }
+  }
+
+  private companion object {
+    val ORG_DISABLED_KEY = AttributeKey<Boolean>("orgDisabled")
   }
 }

@@ -11,4 +11,5 @@ sealed class LoginResult {
   data class Success(val response: LoginResponse) : LoginResult()
   data object UserNotFound : LoginResult()
   data object InvalidPassword : LoginResult()
+  data object OrganizationDisabled : LoginResult()
 }

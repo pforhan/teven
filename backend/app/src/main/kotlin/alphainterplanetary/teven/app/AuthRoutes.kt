@@ -3,6 +3,7 @@ package alphainterplanetary.teven.app
 import alphainterplanetary.teven.api.model.auth.LoginRequest
 import alphainterplanetary.teven.api.model.common.failure
 import alphainterplanetary.teven.api.model.common.success
+import alphainterplanetary.teven.core.Constants
 import alphainterplanetary.teven.core.service.AuthService
 import alphainterplanetary.teven.core.service.LoginResult
 import alphainterplanetary.teven.service.invitation.InvitationService
@@ -32,6 +33,10 @@ fun Route.authRoutes() {
         is LoginResult.UserNotFound, is LoginResult.InvalidPassword -> {
           call.application.environment.log.warn("Login failed (${result::class.simpleName}) for: ${loginRequest.username}")
           call.respond(HttpStatusCode.Unauthorized, failure("Invalid credentials"))
+        }
+        is LoginResult.OrganizationDisabled -> {
+          call.application.environment.log.warn("Login blocked (organization disabled) for: ${loginRequest.username}")
+          call.respond(HttpStatusCode.Forbidden, failure(Constants.ORGANIZATION_DISABLED))
         }
       }
     }

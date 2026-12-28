@@ -361,9 +361,15 @@ class UserServiceImpl(
   override suspend fun getUserContext(userId: Int): LoggedInContextResponse {
     val user = userDao.findUserById(userId, includeDeactivated = false)
       ?: throw AuthorizationException(HttpStatusCode.Unauthorized, "User is deactivated or not found.")
+    val roles = roleService.getRolesForUser(userId)
+    val isSuperAdmin = roles.any { it.roleName == Constants.ROLE_SUPERADMIN }
+    val response = toUserResponse(user)
+    if (response.organization.deletedAt != null && !isSuperAdmin) {
+      throw AuthorizationException(HttpStatusCode.Forbidden, Constants.ORGANIZATION_DISABLED)
+    }
     return LoggedInContextResponse(
-      user = toUserResponse(user),
-      permissions = roleService.getRolesForUser(userId).flatMap { it.permissions }.distinct()
+      user = response,
+      permissions = roles.flatMap { it.permissions }.distinct(),
     )
   }
 

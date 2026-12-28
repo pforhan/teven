@@ -58,6 +58,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
+    ref.read(organizationDisabledMessageProvider.notifier).setMessage(null);
+    ref.read(organizationDisabledRedirectProvider.notifier).reset();
     setState(() {
       _submitting = true;
       _error = null;
@@ -70,6 +72,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             username: _usernameController.text,
             password: _passwordController.text,
           );
+    } on OrganizationDisabledException {
+      if (mounted) {
+        setState(() {
+          _error = const ApiRequestException(
+            'This organization has been deactivated. Please contact an administrator.',
+          );
+        });
+      }
     } on ApiException catch (error) {
       // Guard against the screen being torn down mid-request — the router
       // redirect can dispose it as soon as the context resolves.
@@ -85,6 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final disabledMessage = ref.watch(organizationDisabledMessageProvider);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -109,6 +120,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 24),
+                      if (disabledMessage != null && _error == null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            disabledMessage,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       if (_error != null) ...[
                         ErrorDisplay.fromException(_error!),
                         const SizedBox(height: 16),

@@ -75,6 +75,10 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           .read(organizationServiceProvider)
           .getOrganization(widget.organizationId!);
       if (!mounted) return;
+      if (item.deletedAt != null) {
+        context.go(AppRoutes.organizationDetailsPath(item.organizationId));
+        return;
+      }
       setState(() {
         _item = item;
         _nameController.text = item.name;

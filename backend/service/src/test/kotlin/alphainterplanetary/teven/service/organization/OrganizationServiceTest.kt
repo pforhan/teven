@@ -89,6 +89,12 @@ class OrganizationServiceTest {
   @Test
   fun `update organization applies the submitted time zone`() = runBlocking {
     coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL))
+    coEvery { organizationDao.getOrganizationById(1, true) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "New Org",
+      contactInformation = "contact@example.com",
+      timezone = "UTC",
+    )
     coEvery { organizationDao.updateOrganization(any(), any()) } returns OrganizationResponse(
       organizationId = 1,
       name = "New Org",
@@ -142,6 +148,12 @@ class OrganizationServiceTest {
   @Test
   fun `update organization allows an organization manager to update their own organization`() = runBlocking {
     coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATION))
+    coEvery { organizationDao.getOrganizationById(1, true) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "Caller Org",
+      contactInformation = "contact@example.com",
+      timezone = "UTC",
+    )
     coEvery { organizationDao.updateOrganization(any(), any()) } returns OrganizationResponse(
       organizationId = 1,
       name = "New Org",
@@ -205,7 +217,7 @@ class OrganizationServiceTest {
   @Test
   fun `get organization allows an organization manager to read their own organization`() = runBlocking {
     coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATION))
-    coEvery { organizationDao.getOrganizationById(1) } returns OrganizationResponse(
+    coEvery { organizationDao.getOrganizationById(1, false) } returns OrganizationResponse(
       organizationId = 1,
       name = "Caller Org",
       contactInformation = "contact@example.com",

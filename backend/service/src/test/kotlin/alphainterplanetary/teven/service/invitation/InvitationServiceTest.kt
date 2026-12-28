@@ -61,6 +61,7 @@ class InvitationServiceTest {
       expiringAt = Instant.parse("2026-11-06T12:00:00Z"),
       note = "Welcome to the team",
     )
+    coEvery { organizationService.isOrganizationDisabled(1) } returns false
 
     val result = invitationService.validateInvitation("token")
 
@@ -84,6 +85,7 @@ class InvitationServiceTest {
     coEvery { invitationDao.getInvitationByToken("token") } returns invitation(
       expiringAt = Instant.parse("2026-10-23T12:00:00Z"),
     )
+    coEvery { organizationService.isOrganizationDisabled(1) } returns false
 
     val response = invitationService.acceptInvitation(
       AcceptInvitationRequest(
@@ -195,6 +197,7 @@ class InvitationServiceTest {
   fun `accept invitation records ACCEPT audit for invitation`() = runBlocking {
     val inv = invitation(expiringAt = Instant.parse("2026-11-06T12:00:00Z"))
     coEvery { invitationDao.getInvitationByToken("token") } returns inv
+    coEvery { organizationService.isOrganizationDisabled(1) } returns false
     coEvery { userService.getUserByUsername("newuser") } returns null
     coEvery { userService.getUserByEmail("new@example.com") } returns null
     coEvery { userService.createUserFromInvitation(any(), inv) } returns 42

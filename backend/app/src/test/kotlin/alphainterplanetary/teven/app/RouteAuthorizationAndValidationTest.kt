@@ -273,7 +273,7 @@ class RouteAuthorizationAndValidationTest {
       coVerify(exactly = 1) { organizationService.getOrganizationById(5, 22) }
       coVerify(exactly = 1) { organizationService.updateOrganization(5, any(), 22) }
       coVerify(exactly = 0) { organizationService.createOrganization(any()) }
-      coVerify(exactly = 0) { organizationService.deleteOrganization(any()) }
+      coVerify(exactly = 0) { organizationService.deleteOrganization(any(), any()) }
     }
   }
 }

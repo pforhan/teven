@@ -68,6 +68,8 @@ class AuthController extends AsyncNotifier<UserContextResponse?> {
     // previous one has to be released — otherwise the next genuine 401 is
     // swallowed and the user is left staring at a broken screen.
     ref.read(unauthorizedRedirectProvider.notifier).reset();
+    ref.read(organizationDisabledRedirectProvider.notifier).reset();
+    ref.read(organizationDisabledMessageProvider.notifier).setMessage(null);
 
     await refresh();
   }
@@ -202,5 +204,63 @@ class UnauthorizedRedirect extends Notifier<bool> {
       return;
     }
     ref.read(routerProvider).go(AppRoutes.login);
+  }
+}
+
+/// Message shown after a session was terminated because the organization was
+/// disabled. The login screen consumes and clears it.
+final organizationDisabledMessageProvider =
+    NotifierProvider<OrganizationDisabledMessage, String?>(
+      OrganizationDisabledMessage.new,
+    );
+
+class OrganizationDisabledMessage extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setMessage(String? value) => state = value;
+}
+
+final organizationDisabledRedirectProvider =
+    NotifierProvider<OrganizationDisabledRedirect, bool>(
+      OrganizationDisabledRedirect.new,
+    );
+
+class OrganizationDisabledRedirect extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void report(OrganizationDisabledException error) {
+    if (state) {
+      return;
+    }
+    state = true;
+    unawaited(_redirect());
+  }
+
+  void reset() => state = false;
+
+  Future<void> _redirect() async {
+    ref
+        .read(organizationDisabledMessageProvider.notifier)
+        .setMessage(
+          'This organization has been deactivated. Please contact an administrator.',
+        );
+    final hadToken = await ref.read(authServiceProvider).getToken() != null;
+    await ref.read(authServiceProvider).logout();
+    if (!ref.mounted) {
+      return;
+    }
+    await ref.read(authControllerProvider.notifier).refresh();
+    if (!ref.mounted) {
+      return;
+    }
+    if (hadToken) {
+      ref.read(routerProvider).go(AppRoutes.login);
+    } else {
+      // No active session (e.g. public invite flow): let the current screen
+      // surface the error; release the latch so later detections still work.
+      state = false;
+    }
   }
 }

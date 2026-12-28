@@ -8,4 +8,5 @@ data class OrganizationResponse(
   val name: String,
   val contactInformation: String,
   val timezone: String,
+  val deletedAt: String? = null,
 )

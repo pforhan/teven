@@ -53,6 +53,19 @@ class ApiRequestException extends ApiException {
   const ApiRequestException(super.message, {super.details, super.statusCode});
 }
 
+/// The caller's organization has been disabled.
+///
+/// The backend returns a stable machine-readable code (`organization_disabled`)
+/// so the client can clear the session and show a clear message instead of a
+/// generic 403.
+class OrganizationDisabledException extends ApiException {
+  const OrganizationDisabledException({
+    String message = 'This organization has been deactivated.',
+    String? details,
+    int statusCode = 403,
+  }) : super(message, details: details, statusCode: statusCode);
+}
+
 /// The request never produced a usable HTTP response.
 ///
 /// DNS failure, connection refused, CORS rejection, timeout, cancellation.
