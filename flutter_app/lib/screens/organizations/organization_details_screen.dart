@@ -8,6 +8,7 @@ import '../../models/permissions.dart';
 import '../../providers/auth_controller.dart';
 import '../../providers/service_providers.dart';
 import '../../routing/app_router.dart';
+import '../../widgets/audit_activity_card.dart';
 import '../../widgets/error_display.dart';
 
 /// Read-only organization details.
@@ -209,6 +210,17 @@ class _OrganizationDetailsScreenState
                   ],
                 ),
               ),
+              if (gate.hasAny(const [
+                Permission.viewAuditOrganization,
+                Permission.viewAuditGlobal,
+              ])) ...[
+                const SizedBox(height: 16),
+                AuditActivityCard(
+                  entityType: 'ORGANIZATION',
+                  entityId: organization.organizationId,
+                  organizationId: organization.organizationId,
+                ),
+              ],
             ],
           ),
         ),

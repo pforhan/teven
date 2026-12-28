@@ -6,10 +6,12 @@ import alphainterplanetary.teven.api.model.organization.OrganizationResponse
 import alphainterplanetary.teven.api.model.organization.UpdateOrganizationRequest
 import alphainterplanetary.teven.api.model.user.UserResponse
 import alphainterplanetary.teven.core.BadRequestException
+import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.core.service.UserService
 import alphainterplanetary.teven.data.organization.OrganizationDao
+import alphainterplanetary.teven.service.audit.AuditService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -23,7 +25,14 @@ class OrganizationServiceTest {
 
   private val organizationDao: OrganizationDao = mockk()
   private val userService: UserService = mockk()
-  private val organizationService = OrganizationService(organizationDao, userService)
+  private val auditService: AuditService = mockk(relaxed = true)
+  private val organizationService = OrganizationService(organizationDao, userService, auditService)
+
+  private fun authContext(
+    permissions: Set<Permission> = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL),
+    organizationId: Int = 1,
+    userId: Int = 10,
+  ) = AuthContext(userId = userId, organizationId = organizationId, permissions = permissions)
 
   private fun callerContext(
     permissions: List<Permission>,
@@ -57,7 +66,8 @@ class OrganizationServiceTest {
     )
 
     val result = organizationService.createOrganization(
-      CreateOrganizationRequest(
+      authContext = authContext(),
+      request = CreateOrganizationRequest(
         name = "New Org",
         contactInformation = "contact@example.com",
         timezone = "America/New_York",
@@ -74,7 +84,8 @@ class OrganizationServiceTest {
 
     val exception = runCatching {
       organizationService.createOrganization(
-        CreateOrganizationRequest(
+        authContext = authContext(),
+        request = CreateOrganizationRequest(
           name = "New Org",
           contactInformation = "contact@example.com",
           timezone = "Mars/Olympus",
@@ -109,7 +120,7 @@ class OrganizationServiceTest {
         contactInformation = "contact@example.com",
         timezone = "Europe/Berlin",
       ),
-      callerId = 10,
+      authContext = authContext(permissions = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL)),
     )
 
     assertEquals("Europe/Berlin", result?.timezone)
@@ -137,7 +148,7 @@ class OrganizationServiceTest {
           contactInformation = "contact@example.com",
           timezone = "Mars/Olympus",
         ),
-        callerId = 10,
+        authContext = authContext(permissions = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL)),
       )
     }.exceptionOrNull()
 
@@ -168,7 +179,7 @@ class OrganizationServiceTest {
         contactInformation = "contact@example.com",
         timezone = "Europe/Berlin",
       ),
-      callerId = 10,
+      authContext = authContext(permissions = setOf(Permission.MANAGE_ORGANIZATION), organizationId = 1),
     )
 
     assertEquals(1, result?.organizationId)
@@ -186,7 +197,7 @@ class OrganizationServiceTest {
           contactInformation = "contact@example.com",
           timezone = "Europe/Berlin",
         ),
-        callerId = 10,
+        authContext = authContext(permissions = setOf(Permission.MANAGE_ORGANIZATION), organizationId = 2),
       )
     }.exceptionOrNull()
 
@@ -206,7 +217,7 @@ class OrganizationServiceTest {
           contactInformation = "contact@example.com",
           timezone = "Europe/Berlin",
         ),
-        callerId = 10,
+        authContext = authContext(permissions = emptySet()),
       )
     }.exceptionOrNull()
 
@@ -239,5 +250,133 @@ class OrganizationServiceTest {
 
     assertNotNull(exception)
     assertEquals(AuthorizationException::class.java, exception!!.javaClass)
+  }
+
+  @Test
+  fun `create organization records create audit`() = runBlocking {
+    val created = OrganizationResponse(
+      organizationId = 7,
+      name = "New Org",
+      contactInformation = "contact@example.com",
+      timezone = "America/New_York",
+    )
+    coEvery { organizationDao.createOrganization(any(), any()) } returns created
+
+    organizationService.createOrganization(
+      authContext = authContext(),
+      request = CreateOrganizationRequest(
+        name = "New Org",
+        contactInformation = "contact@example.com",
+        timezone = "America/New_York",
+      ),
+    )
+
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 7,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.ORGANIZATION,
+        entityId = 7,
+        action = alphainterplanetary.teven.core.audit.AuditAction.CREATE,
+        details = any(),
+      )
+    }
+  }
+
+  @Test
+  fun `update organization records update audit when fields change`() = runBlocking {
+    coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL))
+    coEvery { organizationDao.getOrganizationById(1, true) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "Old Org",
+      contactInformation = "old@example.com",
+      timezone = "UTC",
+    )
+    coEvery { organizationDao.updateOrganization(any(), any()) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "New Org",
+      contactInformation = "contact@example.com",
+      timezone = "Europe/Berlin",
+    )
+
+    organizationService.updateOrganization(
+      organizationId = 1,
+      request = UpdateOrganizationRequest(
+        name = "New Org",
+        contactInformation = "contact@example.com",
+        timezone = "Europe/Berlin",
+      ),
+      authContext = authContext(permissions = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL)),
+    )
+
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.ORGANIZATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.UPDATE,
+        details = any(),
+      )
+    }
+  }
+
+  @Test
+  fun `delete organization records delete audit when disabled`() = runBlocking {
+    coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL), organizationId = 2)
+    coEvery { organizationDao.getOrganizationById(1, true) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "Acme",
+      contactInformation = "contact@example.com",
+      timezone = "UTC",
+    )
+    coEvery { organizationDao.deactivateOrganization(1) } returns true
+
+    val result = organizationService.deleteOrganization(1, authContext(permissions = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL), organizationId = 2))
+
+    assertTrue(result)
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.ORGANIZATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.DELETE,
+        details = any(),
+      )
+    }
+  }
+
+  @Test
+  fun `restore organization records restore audit`() = runBlocking {
+    coEvery { userService.getUserContext(any()) } returns callerContext(listOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL), organizationId = 2)
+    coEvery { organizationDao.getOrganizationById(1, true) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "Acme",
+      contactInformation = "contact@example.com",
+      timezone = "UTC",
+      deletedAt = "2026-01-01T00:00:00Z",
+    )
+    coEvery { organizationDao.restoreOrganization(1) } returns true
+    coEvery { organizationDao.getOrganizationById(1, false) } returns OrganizationResponse(
+      organizationId = 1,
+      name = "Acme",
+      contactInformation = "contact@example.com",
+      timezone = "UTC",
+    )
+
+    val result = organizationService.restoreOrganization(1, authContext(permissions = setOf(Permission.MANAGE_ORGANIZATIONS_GLOBAL), organizationId = 2))
+
+    assertNotNull(result)
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = any(),
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.ORGANIZATION,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.RESTORE,
+        details = any(),
+      )
+    }
   }
 }

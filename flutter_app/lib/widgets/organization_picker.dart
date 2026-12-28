@@ -156,7 +156,9 @@ class _OrganizationPickerState extends ConsumerState<_OrganizationPicker> {
             final organization = matches[index];
             final isDisabled = organization.deletedAt != null;
             return ListTile(
-              title: Text(organization.name + (isDisabled ? ' (Disabled)' : '')),
+              title: Text(
+                organization.name + (isDisabled ? ' (Disabled)' : ''),
+              ),
               subtitle: isDisabled
                   ? const Text('Disabled — view only, changes blocked')
                   : null,

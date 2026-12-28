@@ -226,7 +226,7 @@ class RouteAuthorizationAndValidationTest {
       timezone = "UTC",
     )
     coEvery { organizationService.getOrganizationById(5, 22) } returns ownOrg
-    coEvery { organizationService.updateOrganization(5, any(), 22) } returns ownOrg
+    coEvery { organizationService.updateOrganization(5, any(), any()) } returns ownOrg
 
     routeTestApplication(
       authContext = authContext,
@@ -271,8 +271,8 @@ class RouteAuthorizationAndValidationTest {
       assertEquals(HttpStatusCode.Forbidden, deleteResponse.status)
 
       coVerify(exactly = 1) { organizationService.getOrganizationById(5, 22) }
-      coVerify(exactly = 1) { organizationService.updateOrganization(5, any(), 22) }
-      coVerify(exactly = 0) { organizationService.createOrganization(any()) }
+      coVerify(exactly = 1) { organizationService.updateOrganization(5, any(), any()) }
+      coVerify(exactly = 0) { organizationService.createOrganization(any(), any()) }
       coVerify(exactly = 0) { organizationService.deleteOrganization(any(), any()) }
     }
   }

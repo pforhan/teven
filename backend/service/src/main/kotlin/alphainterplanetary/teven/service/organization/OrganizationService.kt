@@ -5,18 +5,26 @@ import alphainterplanetary.teven.api.model.organization.CreateOrganizationReques
 import alphainterplanetary.teven.api.model.organization.OrganizationResponse
 import alphainterplanetary.teven.api.model.organization.UpdateOrganizationRequest
 import alphainterplanetary.teven.core.BadRequestException
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
 import alphainterplanetary.teven.core.service.UserService
 import alphainterplanetary.teven.data.organization.OrganizationDao
 import alphainterplanetary.teven.data.organization.OrganizationStatusFilter
+import alphainterplanetary.teven.service.audit.AuditService
 import io.ktor.http.HttpStatusCode
 import java.time.ZoneId
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
 class OrganizationService(
   private val organizationDao: OrganizationDao,
   private val userService: UserService,
+  private val auditService: AuditService,
 ) {
   suspend fun getOrganizations(
     search: String? = null,
@@ -37,9 +45,27 @@ class OrganizationService(
     )
   }
 
-  suspend fun createOrganization(request: CreateOrganizationRequest): OrganizationResponse {
+  suspend fun createOrganization(
+    authContext: AuthContext,
+    request: CreateOrganizationRequest,
+  ): OrganizationResponse {
     val timezone = resolveTimezone(request.timezone)
-    return organizationDao.createOrganization(request, timezone)
+    val created = organizationDao.createOrganization(request, timezone)
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organizationId,
+      entityType = AuditEntityType.ORGANIZATION,
+      entityId = created.organizationId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created organization"))
+        put("name", JsonPrimitive(created.name))
+        put("timezone", JsonPrimitive(created.timezone))
+        put("contactInformation", JsonPrimitive(created.contactInformation))
+      },
+    )
+    return created
   }
 
   suspend fun getAllOrganizations(): List<OrganizationResponse> {
@@ -79,9 +105,9 @@ class OrganizationService(
   suspend fun updateOrganization(
     organizationId: Int,
     request: UpdateOrganizationRequest,
-    callerId: Int,
+    authContext: AuthContext,
   ): OrganizationResponse? {
-    val context = userService.getUserContext(callerId)
+    val context = userService.getUserContext(authContext.userId)
     val access = canAccessGlobal(
       context = context,
       globalPermission = Permission.MANAGE_ORGANIZATIONS_GLOBAL,
@@ -100,11 +126,29 @@ class OrganizationService(
     if (existing.deletedAt != null) {
       throw BadRequestException("Organization is deactivated and cannot be edited. Restore it first.")
     }
-    return organizationDao.updateOrganization(organizationId, request)
+    val updated = organizationDao.updateOrganization(organizationId, request)
+    if (updated != null) {
+      val changes = organizationChanges(before = existing, after = updated)
+      if (changes.isNotEmpty()) {
+        auditService.record(
+          authContext = authContext,
+          organizationId = updated.organizationId,
+          entityType = AuditEntityType.ORGANIZATION,
+          entityId = organizationId,
+          action = AuditAction.UPDATE,
+          details = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("summary", JsonPrimitive("Updated organization"))
+            put("changes", JsonObject(changes))
+          },
+        )
+      }
+    }
+    return updated
   }
 
-  suspend fun deleteOrganization(organizationId: Int, callerId: Int): Boolean {
-    val context = userService.getUserContext(callerId)
+  suspend fun deleteOrganization(organizationId: Int, authContext: AuthContext): Boolean {
+    val context = userService.getUserContext(authContext.userId)
     if (!context.permissions.contains(Permission.MANAGE_ORGANIZATIONS_GLOBAL.name)) {
       throw AuthorizationException(
         code = HttpStatusCode.Forbidden,
@@ -120,11 +164,26 @@ class OrganizationService(
       throw BadRequestException("The Teven organization cannot be deleted.")
     }
     if (organization.deletedAt != null) return true
-    return organizationDao.deactivateOrganization(organizationId)
+    val deactivated = organizationDao.deactivateOrganization(organizationId)
+    if (deactivated) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = organization.organizationId,
+        entityType = AuditEntityType.ORGANIZATION,
+        entityId = organizationId,
+        action = AuditAction.DELETE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Disabled organization"))
+          put("name", JsonPrimitive(organization.name))
+        },
+      )
+    }
+    return deactivated
   }
 
-  suspend fun restoreOrganization(organizationId: Int, callerId: Int): OrganizationResponse? {
-    val context = userService.getUserContext(callerId)
+  suspend fun restoreOrganization(organizationId: Int, authContext: AuthContext): OrganizationResponse? {
+    val context = userService.getUserContext(authContext.userId)
     if (!context.permissions.contains(Permission.MANAGE_ORGANIZATIONS_GLOBAL.name)) {
       throw AuthorizationException(
         code = HttpStatusCode.Forbidden,
@@ -135,7 +194,22 @@ class OrganizationService(
       ?: return null
     if (organization.deletedAt == null) return organization
     organizationDao.restoreOrganization(organizationId)
-    return organizationDao.getOrganizationById(organizationId, includeDeactivated = false)
+    val restored = organizationDao.getOrganizationById(organizationId, includeDeactivated = false)
+    if (restored != null) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = restored.organizationId,
+        entityType = AuditEntityType.ORGANIZATION,
+        entityId = organizationId,
+        action = AuditAction.RESTORE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Restored organization"))
+          put("name", JsonPrimitive(restored.name))
+        },
+      )
+    }
+    return restored
   }
 
   suspend fun assignUserToOrganization(userId: Int, organizationId: Int, callerId: Int): Boolean {
@@ -209,5 +283,34 @@ class OrganizationService(
       throw BadRequestException("Unknown time zone: $timezone")
     }
     return timezone
+  }
+
+  private fun organizationChanges(
+    before: OrganizationResponse,
+    after: OrganizationResponse,
+  ): Map<String, JsonObject> {
+    val changes = linkedMapOf<String, JsonObject>()
+
+    fun scalar(name: String, old: Any?, new: Any?) {
+      if (old != new) {
+        changes[name] = buildJsonObject {
+          put("from", jsonValue(old))
+          put("to", jsonValue(new))
+        }
+      }
+    }
+
+    scalar("name", before.name, after.name)
+    scalar("contactInformation", before.contactInformation, after.contactInformation)
+    scalar("timezone", before.timezone, after.timezone)
+    return changes
+  }
+
+  private fun jsonValue(value: Any?): kotlinx.serialization.json.JsonElement = when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    else -> JsonPrimitive(value.toString())
   }
 }

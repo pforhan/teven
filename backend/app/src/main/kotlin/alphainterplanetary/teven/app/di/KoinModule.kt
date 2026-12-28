@@ -47,7 +47,7 @@ val appModule = module {
   single { ReportService(get()) }
   single { RoleDao() }
   single { OrganizationDao() }
-  single { OrganizationService(get(), get()) }
+  single { OrganizationService(get(), get(), get()) }
   single { CustomerDao() }
   single { CustomerService(get(), get()) }
   single { AuditDao(get()) }

@@ -28,7 +28,9 @@ fun Route.organizationRoutes() {
     withPermission(MANAGE_ORGANIZATIONS_GLOBAL) {
       post {
         val createOrganizationRequest = call.receive<CreateOrganizationRequest>()
-        val newOrganization = organizationService.createOrganization(createOrganizationRequest)
+        val authContext = requireAuthContext()
+        val newOrganization =
+          organizationService.createOrganization(authContext, createOrganizationRequest)
         call.respond(HttpStatusCode.Created, success(newOrganization))
       }
 
@@ -39,7 +41,7 @@ fun Route.organizationRoutes() {
           return@delete
         }
         val authContext = requireAuthContext()
-        if (organizationService.deleteOrganization(organizationId, authContext.userId)) {
+        if (organizationService.deleteOrganization(organizationId, authContext)) {
           call.respond(HttpStatusCode.NoContent)
         } else {
           call.respond(HttpStatusCode.NotFound, failure("Organization not found"))
@@ -53,7 +55,7 @@ fun Route.organizationRoutes() {
           return@post
         }
         val authContext = requireAuthContext()
-        val restored = organizationService.restoreOrganization(organizationId, authContext.userId)
+        val restored = organizationService.restoreOrganization(organizationId, authContext)
         if (restored != null) {
           call.respond(HttpStatusCode.OK, success(restored))
         } else {
@@ -74,7 +76,7 @@ fun Route.organizationRoutes() {
         val updatedOrganization = organizationService.updateOrganization(
           organizationId = organizationId,
           request = updateOrganizationRequest,
-          callerId = authContext.userId,
+          authContext = authContext,
         )
         if (updatedOrganization != null) {
           call.respond(HttpStatusCode.OK, success(updatedOrganization))
