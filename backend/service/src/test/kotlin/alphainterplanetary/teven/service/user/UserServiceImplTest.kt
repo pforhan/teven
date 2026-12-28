@@ -13,6 +13,7 @@ import alphainterplanetary.teven.core.service.RoleService
 import alphainterplanetary.teven.core.user.User
 import alphainterplanetary.teven.data.user.StaffDetailsDao
 import alphainterplanetary.teven.data.user.UserDao
+import alphainterplanetary.teven.service.audit.AuditService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -26,7 +27,8 @@ class UserServiceImplTest {
   private val userDao: UserDao = mockk()
   private val roleService: RoleService = mockk()
   private val staffDetailsDao: StaffDetailsDao = mockk()
-  private val userService = UserServiceImpl(userDao, roleService, staffDetailsDao)
+  private val auditService: AuditService = mockk(relaxed = true)
+  private val userService = UserServiceImpl(userDao, roleService, staffDetailsDao, auditService)
 
   @BeforeEach
   fun setUp() {
@@ -124,6 +126,7 @@ class UserServiceImplTest {
     coEvery { userDao.findUserById(userId, includeDeactivated = true) } returns user
     coEvery { userDao.updateUser(userId, updateUserRequest) } returns user
     coEvery { roleService.getRolesForUser(userId) } returns emptyList()
+    coEvery { userDao.getOrganizationForUser(userId) } returns OrganizationResponse(organizationId = 1, name = "Test Org", contactInformation = "contact", timezone = "UTC")
     coEvery { roleService.getRoleByName(Constants.ROLE_SUPERADMIN) } returns superAdminRole
 
     // Act & Assert
@@ -179,5 +182,56 @@ class UserServiceImplTest {
     // Assert
     assert(result.size == 1)
     coVerify { userDao.getUsersByOrganization(1, false) }
+  }
+
+  @Test
+  fun `createUser records CREATE audit without password`() = runBlocking {
+    val createUserRequest = CreateUserRequest(
+      username = "testuser",
+      password = "super-secret",
+      email = "test@example.com",
+      displayName = "Test User",
+      roles = listOf(ROLE_STAFF),
+      organizationId = 1
+    )
+    val authContext = AuthContext(
+      userId = 99,
+      organizationId = 1,
+      permissions = setOf(Permission.MANAGE_USERS_ORGANIZATION, Permission.CAN_ASSIGN_STAFF)
+    )
+    val user = User(
+      userId = 1,
+      username = "testuser",
+      email = "test@example.com",
+      displayName = "Test User",
+      passwordHash = "hashed_password"
+    )
+    val staffRole = RoleResponse(roleId = 1, roleName = ROLE_STAFF, permissions = emptyList())
+    val organization = OrganizationResponse(organizationId = 1, name = "Test Org", contactInformation = "contact", timezone = "UTC")
+
+    coEvery { userDao.createUser(any()) } returns user
+    coEvery { roleService.getRolesForUser(user.userId) } returns listOf(staffRole)
+    coEvery { userDao.getOrganizationForUser(user.userId) } returns organization
+    coEvery { roleService.getRoleByName(ROLE_STAFF) } returns staffRole
+    coEvery { roleService.assignRoleToUser(user.userId, staffRole.roleId) } returns true
+
+    userService.createUser(createUserRequest, authContext)
+
+    val details = io.mockk.slot<kotlinx.serialization.json.JsonObject>()
+    coVerify(exactly = 1) {
+      auditService.record(
+        authContext = authContext,
+        organizationId = 1,
+        entityType = alphainterplanetary.teven.core.audit.AuditEntityType.USER,
+        entityId = 1,
+        action = alphainterplanetary.teven.core.audit.AuditAction.CREATE,
+        details = capture(details),
+      )
+    }
+    val rendered = details.captured.toString()
+    assert(!rendered.contains("super-secret"))
+    assert(!rendered.contains("hashed_password"))
+    assert(!rendered.contains("password"))
+    assert(rendered.contains("testuser"))
   }
 }

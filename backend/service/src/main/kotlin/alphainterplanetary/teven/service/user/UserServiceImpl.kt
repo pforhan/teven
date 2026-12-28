@@ -1,13 +1,15 @@
 package alphainterplanetary.teven.service.user
 
-import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.api.model.auth.LoggedInContextResponse
+import alphainterplanetary.teven.api.model.common.PaginatedResponse
 import alphainterplanetary.teven.api.model.invitation.AcceptInvitationRequest
 import alphainterplanetary.teven.api.model.role.RoleResponse
 import alphainterplanetary.teven.api.model.user.CreateUserRequest
 import alphainterplanetary.teven.api.model.user.UpdateUserRequest
 import alphainterplanetary.teven.api.model.user.UserResponse
 import alphainterplanetary.teven.core.Constants
+import alphainterplanetary.teven.core.audit.AuditAction
+import alphainterplanetary.teven.core.audit.AuditEntityType
 import alphainterplanetary.teven.core.security.AuthContext
 import alphainterplanetary.teven.core.security.AuthorizationException
 import alphainterplanetary.teven.core.security.Permission
@@ -18,13 +20,20 @@ import alphainterplanetary.teven.core.user.User
 import alphainterplanetary.teven.data.user.StaffDetailsDao
 import alphainterplanetary.teven.data.user.UserDao
 import alphainterplanetary.teven.data.user.UserStatusFilter
+import alphainterplanetary.teven.service.audit.AuditService
 import io.ktor.http.HttpStatusCode
 import java.time.format.DateTimeFormatter
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 
 class UserServiceImpl(
   private val userDao: UserDao,
   private val roleService: RoleService,
   private val staffDetailsDao: StaffDetailsDao,
+  private val auditService: AuditService,
 ) : UserService {
   override suspend fun toUserResponse(user: User): UserResponse {
     val roles = roleService.getRolesForUser(user.userId)
@@ -65,7 +74,23 @@ class UserServiceImpl(
 
     createUserRequest.staffDetails?.let { staffDetailsDao.upsert(user.userId, it) }
 
-    return toUserResponse(user)
+    val created = toUserResponse(user)
+    auditService.record(
+      authContext = authContext,
+      organizationId = created.organization.organizationId,
+      entityType = AuditEntityType.USER,
+      entityId = created.userId,
+      action = AuditAction.CREATE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Created user"))
+        put("username", JsonPrimitive(created.username))
+        put("email", JsonPrimitive(created.email))
+        put("displayName", JsonPrimitive(created.displayName))
+        put("roles", buildJsonArray { created.roles.forEach { add(JsonPrimitive(it)) } })
+      },
+    )
+    return created
   }
 
   private suspend fun AuthContext.verifyAssignableAndGetRole(
@@ -194,6 +219,7 @@ class UserServiceImpl(
       val sameOrg = userDao.areInSameOrganization(authContext.userId, userId)
       if (!sameOrg) throw AuthorizationException(HttpStatusCode.Forbidden, "Not authorized to update this user.")
     }
+    val before = toUserResponse(target)
     val user = userDao.updateUser(userId, updateUserRequest)
     updateUserRequest.staffDetails?.let { staffDetailsDao.upsert(userId, it) }
     val requestedRoles = updateUserRequest.roles
@@ -212,7 +238,29 @@ class UserServiceImpl(
         roleService.assignRoleToUser(userId, role.roleId)
       }
     }
-    return user?.let { toUserResponse(it) }
+    val updated = user?.let { toUserResponse(it) }
+    if (updated != null) {
+      val changes = userChanges(
+        before = before,
+        after = updated,
+        requestedStaffDetailsChanged = updateUserRequest.staffDetails != null,
+      )
+      if (changes.isNotEmpty()) {
+        auditService.record(
+          authContext = authContext,
+          organizationId = updated.organization.organizationId,
+          entityType = AuditEntityType.USER,
+          entityId = userId,
+          action = AuditAction.UPDATE,
+          details = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("summary", JsonPrimitive("Updated user"))
+            put("changes", JsonObject(changes))
+          },
+        )
+      }
+    }
+    return updated
   }
 
   override suspend fun deactivateUser(userId: Int, authContext: AuthContext): Boolean {
@@ -237,7 +285,24 @@ class UserServiceImpl(
         throw AuthorizationException(HttpStatusCode.Forbidden, "Cannot deactivate the last super-admin.")
       }
     }
-    return userDao.deactivateUser(userId)
+    val deactivated = userDao.deactivateUser(userId)
+    if (deactivated) {
+      val organization = userDao.getOrganizationForUser(userId)
+      auditService.record(
+        authContext = authContext,
+        organizationId = organization.organizationId,
+        entityType = AuditEntityType.USER,
+        entityId = userId,
+        action = AuditAction.DELETE,
+        details = buildJsonObject {
+          put("version", JsonPrimitive(1))
+          put("summary", JsonPrimitive("Deactivated user"))
+          put("username", JsonPrimitive(target.username))
+          put("displayName", JsonPrimitive(target.displayName))
+        },
+      )
+    }
+    return deactivated
   }
 
   override suspend fun restoreUser(userId: Int, authContext: AuthContext): UserResponse? {
@@ -254,7 +319,21 @@ class UserServiceImpl(
     if (target.deletedAt == null) return toUserResponse(target)
     userDao.restoreUser(userId)
     val restored = userDao.findUserById(userId, includeDeactivated = false) ?: return null
-    return toUserResponse(restored)
+    val restoredResponse = toUserResponse(restored)
+    auditService.record(
+      authContext = authContext,
+      organizationId = restoredResponse.organization.organizationId,
+      entityType = AuditEntityType.USER,
+      entityId = userId,
+      action = AuditAction.RESTORE,
+      details = buildJsonObject {
+        put("version", JsonPrimitive(1))
+        put("summary", JsonPrimitive("Restored user"))
+        put("username", JsonPrimitive(restoredResponse.username))
+        put("displayName", JsonPrimitive(restoredResponse.displayName))
+      },
+    )
+    return restoredResponse
   }
 
   override suspend fun areInSameOrganization(userId1: Int?, userId2: Int?): Boolean {
@@ -271,5 +350,67 @@ class UserServiceImpl(
       user = toUserResponse(user),
       permissions = roleService.getRolesForUser(userId).flatMap { it.permissions }.distinct()
     )
+  }
+
+  private fun userChanges(
+    before: UserResponse,
+    after: UserResponse,
+    requestedStaffDetailsChanged: Boolean,
+  ): Map<String, JsonObject> {
+    val changes = linkedMapOf<String, JsonObject>()
+
+    fun scalar(name: String, old: Any?, new: Any?) {
+      if (old != new) {
+        changes[name] = buildJsonObject {
+          put("from", jsonValue(old))
+          put("to", jsonValue(new))
+        }
+      }
+    }
+
+    scalar("email", before.email, after.email)
+    scalar("displayName", before.displayName, after.displayName)
+
+    if (before.roles != after.roles) {
+      changes["roles"] = buildJsonObject {
+        put("from", buildJsonArray { before.roles.forEach { add(JsonPrimitive(it)) } })
+        put("to", buildJsonArray { after.roles.forEach { add(JsonPrimitive(it)) } })
+      }
+    }
+
+    if (before.organization.organizationId != after.organization.organizationId) {
+      changes["organization"] = buildJsonObject {
+        put("from", buildJsonObject {
+          put("id", JsonPrimitive(before.organization.organizationId))
+          put("name", JsonPrimitive(before.organization.name))
+        })
+        put("to", buildJsonObject {
+          put("id", JsonPrimitive(after.organization.organizationId))
+          put("name", JsonPrimitive(after.organization.name))
+        })
+      }
+    }
+
+    // Never log staff-details PII values (phone/dateOfBirth/contact info); record presence only.
+    if (requestedStaffDetailsChanged || before.staffDetails != after.staffDetails) {
+      val beforeSet = before.staffDetails != null
+      val afterSet = after.staffDetails != null
+      if (beforeSet != afterSet || requestedStaffDetailsChanged) {
+        changes["staffDetails"] = buildJsonObject {
+          put("from", JsonPrimitive(if (beforeSet) "set" else "none"))
+          put("to", JsonPrimitive(if (afterSet) "set" else "none"))
+        }
+      }
+    }
+
+    return changes
+  }
+
+  private fun jsonValue(value: Any?): kotlinx.serialization.json.JsonElement = when (value) {
+    null -> JsonNull
+    is String -> JsonPrimitive(value)
+    is Number -> JsonPrimitive(value)
+    is Boolean -> JsonPrimitive(value)
+    else -> JsonPrimitive(value.toString())
   }
 }

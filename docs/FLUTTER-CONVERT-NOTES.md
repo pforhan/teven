@@ -4541,3 +4541,11 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - Recorded invitation CREATE audit entries in `InvitationService.generateInvitation` (actor from `AuthContext`) with versioned JSON details: roleId/roleName/expiresAt/hasNote only (no token). Revoke remained audited from 10.31.
 - Updated invitation route to pass `AuthContext`; added CREATE audit test and moved `InvitationServiceTest` to the correct package path.
 - Verified: `./teven verify-backend`; `flutter test` not required (no Flutter source changes).
+
+## 2026-12-28 — Task 10.77 (user audit tracking)
+
+- Applied 10.63 audit template to users: `UserServiceImpl` now records CREATE/UPDATE/DELETE (deactivate)/RESTORE via shared audit (`AuditEntityType.USER`) with versioned JSON details.
+- Safety: CREATE/UPDATE never log passwords/password hashes/secrets; UPDATE diffs only safe fields (email/displayName/roles/organization) and records staff-details changes as presence-only (`set`/`none`) to avoid PII values.
+- Updated `UserServiceImplTest` constructor/mocks for audit dependency and added CREATE audit coverage asserting no password/secret leakage.
+- User details shows the shared permission-gated `AuditActivityCard`.
+- Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.

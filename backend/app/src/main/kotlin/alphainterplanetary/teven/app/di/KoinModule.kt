@@ -35,7 +35,7 @@ val appModule = module {
   single<Clock> { Clock.systemUTC() }
   single { UserDao() }
   single { StaffDetailsDao() }
-  single<UserService> { UserServiceImpl(get(), get(), get()) }
+  single<UserService> { UserServiceImpl(get(), get(), get(), get()) }
   single<AuthService> { AuthServiceImpl(get(), get(), get()) }
   single<RoleService> { RoleServiceImpl(get()) }
   single<PermissionService> { PermissionServiceImpl(get()) }
