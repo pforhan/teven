@@ -6,6 +6,8 @@ import 'package:timezone/timezone.dart' show TZDateTime;
 import '../../core/services/list_query.dart';
 import '../../core/util/local_date.dart';
 import '../../models/event.dart';
+import '../../models/permissions.dart';
+import '../../providers/auth_controller.dart';
 import '../../providers/effective_organization_scope.dart';
 import '../../providers/event_list.dart';
 import '../../providers/time_zone_controller.dart';
@@ -68,6 +70,8 @@ class _EventDayScreenState extends ConsumerState<EventDayScreen> {
       readerNow.month,
       readerNow.day,
     );
+    final gate = ref.watch(permissionGateProvider);
+    final canCreate = gate.has(Permission.manageEventsOrganization);
 
     return Scaffold(
       body: SingleChildScrollView(
@@ -99,6 +103,15 @@ class _EventDayScreenState extends ConsumerState<EventDayScreen> {
                   endHour: endHour,
                   hourHeight: _hourHeight,
                   backToDay: widget.date,
+                  onEmptySlotTap: canCreate
+                      ? (tapDay, time) => context.go(
+                          eventCreateUrlForDay(
+                            tapDay,
+                            time: time,
+                            timezone: readerZone,
+                          ),
+                        )
+                      : null,
                 );
                 final panel = DayEventsPanel(
                   date: widget.date,

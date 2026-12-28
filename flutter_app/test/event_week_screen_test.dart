@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:teven_app/core/util/local_date.dart';
+import 'package:teven_app/models/event.dart';
 import 'package:teven_app/routing/app_router.dart';
+import 'package:teven_app/widgets/event_timeline_grid.dart';
 
 import 'support/auth_harness.dart';
 import 'support/stub_adapter.dart';
@@ -85,11 +87,13 @@ void main() {
     String? date,
     Map<String, Object> prefs = const {},
     double width = 1400,
+    double height = 1200,
   }) async {
     final container = await pumpApp(
       tester,
       token: 'token',
       width: width,
+      height: height,
       prefs: prefs,
       adapter: adapter,
     );
@@ -246,6 +250,149 @@ void main() {
       final fmt = DateFormat.j();
       expect(find.text(fmt.format(DateTime(2000, 1, 1, 0))), findsOneWidget);
       expect(find.text(fmt.format(DateTime(2000, 1, 1, 23))), findsOneWidget);
+    });
+
+    testWidgets('places events by reader-zone wall clock', (tester) async {
+      // 2026-03-10T14:00:00Z is 10:00:00 in America/New_York on 2026-03-10
+      // (DST started 2026-03-08, so EDT = UTC-4).
+      final event = eventJson(
+        id: 77,
+        title: 'Placed',
+        date: '2026-03-10',
+        time: '14:00:00',
+        startsAt: '2026-03-10T14:00:00Z',
+        timezone: 'UTC',
+        durationMinutes: 60,
+      );
+      final adapter = weekAdapter(events: [event]);
+      await openWeek(
+        tester,
+        adapter,
+        date: '2026-03-10',
+        prefs: {'timeZoneOverride': 'America/New_York'},
+      );
+
+      final positioned = tester
+          .widgetList<Positioned>(
+            find.ancestor(
+              of: find.text('Placed').first,
+              matching: find.byType(Positioned),
+            ),
+          )
+          .firstWhere(
+            (p) => p.top != null && p.height != null && p.height! < 200,
+          );
+      // Auto range: one event 10:00-11:00 local => startHour 9, endHour 17.
+      const expectedStartHour = 9;
+      const hourHeight = kDefaultHourHeight;
+      expect(
+        positioned.top,
+        closeTo((10 - expectedStartHour) * hourHeight + 1, 0.01),
+      );
+      expect(positioned.height, closeTo((60 / 60) * hourHeight - 2, 0.01));
+
+      // Event is on the first visible day (Tue Mar 10), so it should be in the
+      // leftmost day column (left offset 2 within that column).
+      expect(positioned.left, closeTo(2, 0.01));
+    });
+
+    testWidgets('lays out overlapping events side by side', (tester) async {
+      final adapter = weekAdapter(
+        events: [
+          eventJson(
+            id: 1,
+            title: 'A',
+            date: '2026-03-10',
+            time: '09:00:00',
+            startsAt: '2026-03-10T09:00:00Z',
+            durationMinutes: 60,
+          ),
+          eventJson(
+            id: 2,
+            title: 'B',
+            date: '2026-03-10',
+            time: '09:30:00',
+            startsAt: '2026-03-10T09:30:00Z',
+            durationMinutes: 60,
+          ),
+        ],
+      );
+      await openWeek(tester, adapter, date: '2026-03-10');
+
+      Positioned pos(String title) => tester
+          .widgetList<Positioned>(
+            find.ancestor(
+              of: find.text(title).first,
+              matching: find.byType(Positioned),
+            ),
+          )
+          .firstWhere(
+            (p) => p.top != null && p.height != null && p.height! < 200,
+          );
+
+      final a = pos('A');
+      final b = pos('B');
+      // Overlapping events share the column: different horizontal slots.
+      expect(a.left, isNot(equals(b.left)));
+      expect(a.width!, closeTo(b.width!, 0.01));
+      // A starts earlier so it should be higher (smaller top) than B.
+      expect(a.top!, lessThan(b.top!));
+      // Both should be narrower than a full single day column.
+      final gridRect = tester.getRect(find.byType(EventTimelineGrid));
+      const cardPadding = 8.0;
+      const gutter = 52.0;
+      final dayWidth = (gridRect.width - (cardPadding * 2) - gutter) / 7;
+      expect(a.width!, lessThan(dayWidth - 4));
+      expect(b.width!, lessThan(dayWidth - 4));
+    });
+
+    testWidgets('empty slot snap rounds down to half-hour increment', (
+      tester,
+    ) async {
+      DateTime? tappedDay;
+      TimeOfDay? tappedTime;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SizedBox(
+                  width: 800,
+                  child: EventTimelineGrid(
+                    state: const AsyncData<List<EventResponse>>([]),
+                    days: [DateTime(2026, 3, 10)],
+                    readerZone: 'America/New_York',
+                    startHour: 8,
+                    endHour: 18,
+                    hourHeight: 60,
+                    onEmptySlotTap: (day, time) {
+                      tappedDay = day;
+                      tappedTime = time;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final grid = tester.getRect(find.byType(EventTimelineGrid));
+      const cardPadding = 8.0;
+      const header = 44.0;
+      const progressAndDivider = 3.0;
+      const gutter = 52.0;
+      final bodyTop = grid.top + cardPadding + progressAndDivider + header;
+      final colX = grid.left + cardPadding + gutter + 20;
+
+      // 8:00 + 85 minutes (1h25m) => snaps to 9:00.
+      await tester.tapAt(Offset(colX, bodyTop + (85 / 60) * 60));
+      expect(tappedDay, DateTime(2026, 3, 10));
+      expect(tappedTime, const TimeOfDay(hour: 9, minute: 0));
+
+      // 8:00 + 40 minutes => snaps to 8:30.
+      await tester.tapAt(Offset(colX, bodyTop + (40 / 60) * 60));
+      expect(tappedTime, const TimeOfDay(hour: 8, minute: 30));
     });
   });
 }

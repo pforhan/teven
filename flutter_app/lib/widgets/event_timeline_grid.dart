@@ -171,6 +171,7 @@ class EventTimelineGrid extends ConsumerStatefulWidget {
     required this.hourHeight,
     this.backToDay,
     this.backToWeek,
+    this.onEmptySlotTap,
     this.minVisibleDays = 2.5,
   });
 
@@ -182,6 +183,10 @@ class EventTimelineGrid extends ConsumerStatefulWidget {
   final double hourHeight;
   final String? backToDay;
   final String? backToWeek;
+
+  /// Called when an empty timeline slot is tapped. The [time] is the tapped
+  /// wall-clock time in [readerZone], snapped to a half-hour increment.
+  final void Function(DateTime day, TimeOfDay time)? onEmptySlotTap;
 
   /// When days don't fit at a readable width, show this many and scroll.
   final double minVisibleDays;
@@ -325,6 +330,7 @@ class _EventTimelineGridState extends ConsumerState<EventTimelineGrid> {
                             dayWidth: dayWidth,
                             backToDay: widget.backToDay,
                             backToWeek: widget.backToWeek,
+                            onEmptySlotTap: widget.onEmptySlotTap,
                           ),
                         ),
                       ),
@@ -438,6 +444,7 @@ class _TimelineGrid extends ConsumerWidget {
     required this.dayWidth,
     this.backToDay,
     this.backToWeek,
+    this.onEmptySlotTap,
   });
 
   final List<DateTime> days;
@@ -449,6 +456,7 @@ class _TimelineGrid extends ConsumerWidget {
   final double dayWidth;
   final String? backToDay;
   final String? backToWeek;
+  final void Function(DateTime day, TimeOfDay time)? onEmptySlotTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -497,6 +505,7 @@ class _TimelineGrid extends ConsumerWidget {
                 now: now,
                 backToDay: backToDay,
                 backToWeek: backToWeek,
+                onEmptySlotTap: onEmptySlotTap,
               ),
             ),
         ],
@@ -524,6 +533,7 @@ class _DayColumn extends ConsumerWidget {
     required this.now,
     this.backToDay,
     this.backToWeek,
+    this.onEmptySlotTap,
   });
 
   final DateTime day;
@@ -543,6 +553,24 @@ class _DayColumn extends ConsumerWidget {
   final TZDateTime now;
   final String? backToDay;
   final String? backToWeek;
+  final void Function(DateTime day, TimeOfDay time)? onEmptySlotTap;
+
+  void _handleEmptyTap(TapUpDetails details) {
+    final cb = onEmptySlotTap;
+    if (cb == null) return;
+    final localY = details.localPosition.dy.clamp(0.0, totalHeight - 0.001);
+    final totalMinutes = startHour * 60 + ((localY / hourHeight) * 60).floor();
+    // Snap to half-hour increments based on vertical position.
+    final snapped = (totalMinutes ~/ 30) * 30;
+    final maxStart = (endHour - 1) * 60 + 30;
+    final clamped = snapped.clamp(startHour * 60, maxStart);
+    final hour = (clamped ~/ 60).clamp(0, 23);
+    final minute = clamped % 60;
+    cb(
+      DateTime(day.year, day.month, day.day),
+      TimeOfDay(hour: hour, minute: minute),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -562,18 +590,26 @@ class _DayColumn extends ConsumerWidget {
       ),
       child: Stack(
         children: [
-          // Hour grid lines. Empty space is intentionally not interactive on the
-          // week view.
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: onEmptySlotTap == null ? null : _handleEmptyTap,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          // Hour grid lines.
           for (var hour = startHour; hour < endHour; hour++)
             Positioned(
               top: (hour - startHour) * hourHeight,
               left: 0,
               right: 0,
               height: hourHeight,
-              child: Container(
-                decoration: const BoxDecoration(
-                  border: Border(
-                    top: BorderSide(color: TevenTheme.calendarGridline),
+              child: IgnorePointer(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: TevenTheme.calendarGridline),
+                    ),
                   ),
                 ),
               ),

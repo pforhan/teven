@@ -6,6 +6,8 @@ import 'package:timezone/timezone.dart' show TZDateTime;
 import '../../core/services/list_query.dart';
 import '../../core/util/local_date.dart';
 import '../../models/event.dart';
+import '../../models/permissions.dart';
+import '../../providers/auth_controller.dart';
 import '../../providers/effective_organization_scope.dart';
 import '../../providers/event_list.dart';
 import '../../providers/time_zone_controller.dart';
@@ -110,6 +112,8 @@ class _EventWeekScreenState extends ConsumerState<EventWeekScreen> {
 
     final query = _buildQuery(organizationId, readerZone);
     final events = ref.watch(calendarEventsProvider(query));
+    final gate = ref.watch(permissionGateProvider);
+    final canCreate = gate.has(Permission.manageEventsOrganization);
 
     final days = _visibleDays;
     final readerNow = TZDateTime.now(zoneLocation(readerZone));
@@ -154,6 +158,15 @@ class _EventWeekScreenState extends ConsumerState<EventWeekScreen> {
               endHour: endHour,
               hourHeight: _hourHeight,
               backToWeek: formatLocalDate(_anchorDay),
+              onEmptySlotTap: canCreate
+                  ? (day, time) => context.go(
+                      eventCreateUrlForDay(
+                        day,
+                        time: time,
+                        timezone: readerZone,
+                      ),
+                    )
+                  : null,
             ),
           ],
         ),

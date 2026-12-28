@@ -126,8 +126,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       final params = GoRouterState.of(context).uri.queryParameters;
       final dateParam = params['date'];
       if (dateParam != null) _date.text = dateParam;
-      if (_time.text.isEmpty) {
+      final timeParam = params['time'];
+      if (timeParam != null && timeParam.isNotEmpty) {
+        _time.text = timeParam;
+      } else if (_time.text.isEmpty) {
         _time.text = '10:00:00';
+      }
+      final zoneParam = params['timezone'];
+      if (zoneParam != null && zoneParam.isNotEmpty) {
+        _eventZone = zoneParam;
+        _didSetDefaultZone = true;
       }
       _dateValue = _date.text;
     }

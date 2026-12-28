@@ -124,5 +124,26 @@ class CreateEventButton extends ConsumerWidget {
 /// function rather than an inline string at the call sites because the query
 /// parameter is a contract with the create screen, and a format written in two
 /// places is one that will be fixed in one.
-String eventCreateUrlForDay(DateTime day) =>
-    '${AppRoutes.eventCreate}?date=${formatLocalDate(day)}';
+///
+/// [time] and [timezone], when provided, prefill the create form's wall-clock
+/// time and event timezone. The time is interpreted in [timezone] (a reader-zone
+/// wall clock from a timeline tap); callers pass both together so the instant is
+/// unambiguous even when the form's default zone would differ.
+String eventCreateUrlForDay(DateTime day, {TimeOfDay? time, String? timezone}) {
+  final params = <String, String>{'date': formatLocalDate(day)};
+  if (time != null) {
+    final hh = time.hour.toString().padLeft(2, '0');
+    final mm = time.minute.toString().padLeft(2, '0');
+    params['time'] = '$hh:$mm:00';
+  }
+  if (timezone != null && timezone.isNotEmpty) {
+    params['timezone'] = timezone;
+  }
+  final query = params.entries
+      .map(
+        (e) =>
+            '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}',
+      )
+      .join('&');
+  return '${AppRoutes.eventCreate}?$query';
+}
