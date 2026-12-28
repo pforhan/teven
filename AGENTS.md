@@ -142,7 +142,7 @@ history does.
   - **Do not restate rationale that is already written down.** If the reasoning,
     trade-offs, or measurements live in `docs/FLUTTER-CONVERT-NOTES.md`, a summary
     pointing at them beats a duplicate that will drift.
-- **Footer:** end agent-authored commits with `opencode/bunny` on its own line.
+- **Footer:** end agent-authored commits with `committed by opencode/iceman` on its own line.
 - **Never `git add -A`** — this repo has a history of stray files being picked up. Stage deliberately with `git add <path>`.
 - **Generated code is not committed.** `flutter_app/.gitignore` excludes `*.freezed.dart` and `*.g.dart` from `build_runner`. Confirm none are staged, and note that this means **`dart run build_runner build` is a required step after every fresh clone** — without it `flutter analyze` reports unresolved constructors and `flutter run` will not compile.
 - **Do not commit unless asked.** See "Do not check in code" above; committing is a separate, explicit instruction.

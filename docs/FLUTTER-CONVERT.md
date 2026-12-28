@@ -6,28 +6,28 @@ The React app stays in place and fully functional until the Flutter app is verif
 
 Responsive layout is in scope throughout, because the site will be viewed in mobile browsers. What is *not* in scope for Phases 0–10 is native app packaging — that is Phase 11.
 
-## The four files of this plan
+## The four files of this conversion plan
 
-This file is the **checklist**: the ground rules, and every task with its checkbox. `-COMPLETED` holds completed phases. The other two hold everything that is not a task:
+This file is the **checklist**: the ground rules, and every task with its checkbox. `FLUTTER-CONVERT-COMPLETED.md` holds completed phases. The other files hold everything that is not a task:
 
 | File | Holds | Read it when |
 |---|---|---|
-| **`FLUTTER-CONVERT.md`** (this file) | The ground rules and every incomplete phase and task, with checkboxes | Working an task, or deciding what is next |
-| **`FLUTTER-CONVERT-COMPLETED.md`** | Fully completed phases of work. | Looking up decisions, history, and timing. |
+| **`FLUTTER-CONVERT.md`** (this file) | The ground rules and every incomplete phase and task, with checkboxes | Working a conversion task, or deciding what is next |
+| **[`FLUTTER-CONVERT-COMPLETED.md`](FLUTTER-CONVERT-COMPLETED.md)** | Fully completed conversion phases | Looking up decisions, history, and timing |
 | **[`FLUTTER-CONVERT-DESIGN.md`](FLUTTER-CONVERT-DESIGN.md)** | Planning and design — the resolved decisions, the parity matrix, and the survey of backend discrepancies | Wanting to know *why* the plan is shaped this way, or what the server actually does |
 | **[`FLUTTER-CONVERT-NOTES.md`](FLUTTER-CONVERT-NOTES.md)** | Implementation notes — the dated progress log, one entry per completed phase | Looking for what actually happened, and how it was verified |
 
-Task numbers are stable across all three files. Where a task below says "see the progress log", it means `FLUTTER-CONVERT-NOTES.md`; where it says "the discrepancies below", it means the table in `FLUTTER-CONVERT-DESIGN.md`.
+Task numbers are stable across all four files. Where a task below says "see the progress log", it means `FLUTTER-CONVERT-NOTES.md`; where it says "the discrepancies below", it means the table in `FLUTTER-CONVERT-DESIGN.md`.
+
+New and non-conversion work is tracked in the [`TODO*.md`](TODO.md) files. This conversion record stays here, including its incomplete tasks, so the conversion history remains intact.
 
 ---
 
 ## Ground rules
 
-- **Do not modify or delete `frontend/`.** It remains the live app until Phase 10. **One exception:** task 7.22, the single React-client patch that restores the event screens broken by 7.21.
-- **Do not modify the backend** during Phases 0–8, **except for the timezone work in Phase 7A** (7.13–7.21, 7.24). That work changes the event and invitation wire formats, which breaks the React app's event screens. The break is a known, accepted cost — see *Phase 7A* below. Everything else in the backend stays frozen until Phases 9–10, where it is called out explicitly (9.9, 10.6, 10.7).
 - **Do not plan for deployment.** Docker is the deployment mechanism and it is sufficient; do not add hosting, TLS, proxy, or CI/CD work to any task. Verification is local. The single known gap is noted under *The one deployment consideration* in `FLUTTER-CONVERT-DESIGN.md`.
 - Every task must leave the repo in a **buildable** state (`teven verify` clean).
-- One task per commit. Commit message conventions live in `../AGENTS.md`; there is no commit-message tooling in this repo, and a conventional-commit prefix is optional rather than required.
+- Generally, one task per commit. Commit message conventions live in `../AGENTS.md`; there is no commit-message tooling in this repo, and a conventional-commit prefix is optional rather than required.
 - If completing a task leaves a whole phase completed (all tasks checked) then move all the completed phase to `FLUTTER-CONVERT-COMPLETED.md`
 - 2-space indentation, per `../AGENTS.md`.
 - Run `dart format .` and `flutter analyze` before every commit in `../flutter_app`.
@@ -464,17 +464,6 @@ Please ensure that class is marked as '@Serializable' and that the serialization
 
   Verify after: role definitions cannot be created/changed/deleted at runtime through the API, seeded/system roles remain intact, and role assignment/removal still works as intended.
 
-- [ ] **10.33** **deferred for now as not too necessary. Let authorized managers adjust other aspects of users in their organization.** Task 10.12 added deactivation (soft delete) and restore, but some account-management actions are still missing, overly restricted, or not exposed for org-scoped managers. Expand user management so people with the right permissions can maintain user accounts within their scope, while preserving 10.12’s guard rails (no self-deactivation, last-active-super-admin protection, deactivated accounts not able to authenticate/act, and org scoping).
-
-  **Scope to decide/implement (as permitted by role):**
-  - **Profile and identity edits:** allow updating fields that are not currently mutable where appropriate (notably `username`; also review `email`, `displayName`, and password reset/change flows). `UpdateUserRequest`/`UserDao.updateUser` today only apply `email`/`displayName`; adding username or credential changes requires explicit validation, uniqueness/conflict handling (including the 10.12 decision that deactivated users reserve `username`/`email`), and clear rules for active vs deactivated accounts.
-  - **Org-scoped administration:** confirm which actions `MANAGE_USERS_ORGANIZATION` (within the same organization) may perform vs those reserved for `MANAGE_USERS_GLOBAL` — e.g. edit profile fields, role changes (subject to existing `CAN_ASSIGN_*` checks), and deactivation. **Decision:** org-scoped managers who can deactivate users within scope should also be able to **restore/reactivate** users within scope (see 10.36), under the same scoping and safety checks.
-  - **Deactivate/restore lifecycle:** ensure deactivate and restore are available in the API and UI wherever the permission model allows, with idempotent behavior and the same safety checks (cannot restore into a uniqueness/last-admin conflict, cannot edit a deactivated account except restore/reactivation). Use the same explicit deactivated/all filter pattern as other soft-deleted entities so deactivated users do not appear in normal flows unless explicitly requested.
-
-  **UI/API:** expose the supported edits and lifecycle actions in the user management/edit flows for authorized callers, return clear errors on conflicts (duplicate username/email, forbidden, last super-admin, etc.), and keep non-authorized callers scoped to active users/read-only behavior as today.
-
-  Verify after: an authorized org manager can adjust the intended user attributes for users in their organization (and cannot affect users outside scope), deactivate/restore behaves per the decided permission model with 10.12’s invariants preserved, and `./teven verify-backend` and `./teven verify` pass.
-
 - [ ] **10.34** **Consider merging StaffDetails into User.** It is effectively 1:1 with `users`, not clearly staff-specific, and adds extra schema/read/write complexity. If merged, move its fields onto `User`/related DTOs and tables (keeping `hoursWorked` derived rather than stored) and update the UI to the new structure; behaviour can remain the same (default collapsed) or be simplified (expanded) as part of the change. This is a design/architecture decision and should be settled before implementation work begins.
 
 - [x] **10.36** **Allow org-scoped managers to restore users within scope.** **Decision (ready to implement):** the general soft-delete rule applies to users too — if a caller has permission to deactivate a user within scope, they must also be able to restore/reactivate that user within scope (org-scoped managers included), not only global managers. No additional product decision is required; implement consistently with 10.12.
@@ -662,28 +651,6 @@ Please ensure that class is marked as '@Serializable' and that the serialization
   **Implemented.** Month calendar day-blank-space tap now checks `MANAGE_EVENTS_ORGANIZATION`: users who can create still get the day-actions popup, users who cannot go directly to the day view. Week timeline grid no longer makes empty hour slots tappable create targets (removes the unauthorized redirect-back symptom).
 - [ ] **10.72** **Highlight RSVP and inventory conflicts in event display and reports.** Follow-up to 10.29 (deleted-event restore returns RSVPs and inventory allocations as-was). Add clear conflict indicators when an event has inventory double-booked/over-allocated or staffing/RSVP inconsistencies (e.g. restored event conflicts, over-capacity inventory, or other detectable conflicts). Surface conflicts in event detail/list/calendar surfaces as appropriate and add report coverage for conflict discovery. Define conflict rules, severity/wording, and which roles can see/act on them.
 - [x] **10.73** **Shared audit table and audit report.** **Do this before 10.29.** Add a shared, append-only audit/event-log table usable across the app (not event-only), capturing actor user id, timestamp, organization/scope, entity type/id, action, and structured details. Use it for event delete/restore audit data from 10.29 (who deleted/restored and when) and design it to support future audit/reporting use cases (including 10.63 event activity log where appropriate). CRUD entities keep only `deletedAt`; actor identity lives in the audit table (align 10.31 invitation `deletedByUserId` as follow-up/migration rather than repeating per-entity actor columns). Add an audit report/surface that can filter and display this data for authorized users; deleted/deactivated actors should render as "Name (deleted)" (or equivalent). Define retention, permissions/visibility, and API shape before implementation. **Make audit lookup easy by design:** index for latest-per-entity action lookup (e.g. entity type/id + action + created_at desc) and a DAO/helper to enrich trash lists with latest delete/restore actor + display name (no duplicated `deletedByUserId` on CRUD entity rows; RSVP `userId` remains domain data, not audit metadata).
-- [ ] **10.80** **Create event as popup** take the "lightweight" (initial) create event UI and present as a popup over week / day view empty clicks.  Slot in a fake event on click to show the proposed event while the popup is up.  The popup sans fake event works for the month and list views.  Clicking more details jumps to the full event UI as we have it today.  We can keep the current create event UI if someone types the create url in directly.
----
-
-## Phase 11 — Native packaging (deferred, not required for cutover)
-
-Additive: the web app keeps working unchanged. Only do this once web is stable and signing is arranged.
-
-
-- [ ] **11.0** Confirm things run on a **simulator or physical device**. The device half of what 3.12 used to be. **Not started — no simulator or device is available on this machine.** Native platforms do not exist yet either; they arrive with Phase 11's `flutter create --platforms=android,ios .`, so this is really a **Phase 11 prerequisite** and should be run against that build rather than scheduled ahead of it. What to check, beyond "it renders":
-  - **Touch.** Tap a rail destination, tap the hamburger, swipe the drawer closed, pick an organization in the sheet, tap Logout. The browser pass was pointer-driven at fixed widths and exercised none of this. Task 9.4 covers target *sizes*; this covers the gestures.
-  - **Safe areas.** A notch or a home indicator is the most likely thing to be wrong. `AppBar` handles the top inset itself and `NavigationRail` wraps itself in a `SafeArea`, but the extended rail's trailing group and the drawer's bottom items are hand-placed — check the last item clears the home indicator.
-  - **Rotation.** A device is the only place the breakpoints change *without* a window resize. Confirm a phone in landscape crosses into the tablet layout and the rail does not jump on the transition.
-  - **The organization sheet with a keyboard.** It uses `MediaQuery.viewInsetsOf` under `isScrollControlled`, and the search field is `autofocus` — so the keyboard is up the moment it opens. That is the case least likely to have been thought about and the first thing likely to look wrong.
-  - **Session persistence.** `flutter_secure_storage` behaves differently off-localhost, and `TokenStore.write` propagates failure deliberately, so a device build on plain HTTP is *expected* to fail loudly at login. That is task 1.13's known limitation rather than a new defect — confirm it fails the same way and not differently.
-- [ ] **11.1** Add iOS and Android platforms to `../flutter_app` (`flutter create --platforms=android,ios .`). Set `applicationId` to `alphainterplanetary.teven` in `android/app/build.gradle.kts` and the matching bundle identifier in the iOS project, matching the web manifest `id` from task 0.7. Add the required platform config: Android `INTERNET` permission; Android cleartext-traffic allowance only if the known server is plain HTTP (prefer HTTPS so no exception is needed); and `url_launcher` platform entries (`pubspec.yaml` already notes this) — Android manifest `<queries>`/intent visibility for `https` and map links, iOS `LSApplicationQueriesSchemes` as needed.
-- [ ] **11.2** Make the server base URL runtime-configurable for native (the key knob for "app talks to a server at a known location"), since relative URLs cannot work off-browser. Seed a default (hardcoded constant and/or `--dart-define=API_BASE_URL=<host>` build default), but allow the user to change the server address before logging in (e.g. a "Server" field/link on the login screen). Persist the override locally (`shared_preferences` is already a dep); resolve effective URL as runtime override → build default → code default. Revisit task 0.6 / `ApiConfig` (currently compile-time `String.fromEnvironment`) so `ApiClient` uses the effective runtime value; changing the server should reset/clear the stored session token for the old server. Normalize/validate the origin (scheme, no trailing-slash ambiguity) to match what `ApiConfig.resolve()` expects, and confirm login + authenticated calls work end-to-end against the configured host.
-- [ ] **11.3** Revisit token storage for native. `flutter_secure_storage` works on both platforms already, so this may be a no-op — verify rather than assume (including that a failed write surfaces clearly, per `TokenStore`). If 11.2 makes the server URL runtime-configurable, confirm token/session state is scoped/reset appropriately when the server changes.
-- [ ] **11.4** Re-test every screen for touch: hover-revealed actions (task 4.2) currently assume a pointer, and dialogs become bottom sheets (tasks 3.7, 5.11). Also confirm URL launching (maps/external links) works on-device with the platform config from 11.1.
-- [ ] **11.5** Make outgoing invitation links valid for a native app (builds on task 5.10). `user_list_screen.dart` currently builds invite links from `Uri.base` (which degrades to a relative path on non-web). Build the shareable `/register?token=...` link from the effective configured server/frontend origin (the same runtime value from 11.2, not a separate hardcoded constant) so copied links open the real registration/web page.
-- [ ] **11.6** Arrange code signing / store distribution.
-- [ ] **11.7** *(Stretch goal)* Incoming deep-link handling for `/register?token=...` (open the app when installed, fall back to web otherwise). Not crucial to core app function and tricky with a user-configurable server URL: OS-verified deep links (Android App Links / iOS Universal Links) require domain-verification files hosted on the server and domain(s) known at build time. For arbitrary runtime-configured servers, prefer the web-link fallback (or a manual paste-token flow); only consider verified deep links for known build-time domains, or a custom scheme as an alternative.
-- [ ] **11.8** Consider allowing horizontal swipe on event calendar on mobile; AvailableGestures.horizontalSwipe in event_calendar_screen.  Will take some testing in landscape and portrait.
 
 ---
 
