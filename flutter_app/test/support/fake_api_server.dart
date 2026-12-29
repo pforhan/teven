@@ -31,14 +31,17 @@ class FakeApiServer {
   /// HTTP method of the most recent request.
   String? lastMethod;
 
+  /// Headers of the most recent request.
+  HttpHeaders? lastHeaders;
+
   /// Supplies a response for a request path.
   ///
   /// Returning `null` falls through to a 404 envelope, matching the server's
   /// `/api` catch-all.
-  FakeResponse Function(String path, String? query)? handler;
+  FutureOr<FakeResponse?> Function(String path, String? query)? handler;
 
   static Future<FakeApiServer> start([
-    FakeResponse Function(String path, String? query)? handler,
+    FutureOr<FakeResponse?> Function(String path, String? query)? handler,
   ]) async {
     final fake = await FakeApiServer._bind();
     fake.handler = handler;
@@ -56,8 +59,9 @@ class FakeApiServer {
       lastQuery = request.uri.query.isEmpty ? null : request.uri.query;
       lastBody = await utf8.decodeStream(request);
       lastMethod = request.method;
+      lastHeaders = request.headers;
 
-      final response = handler?.call(path, request.uri.query);
+      final response = await handler?.call(path, request.uri.query);
       if (response == null) {
         request.response.headers.contentType = ContentType.json;
         request.response.statusCode = HttpStatus.notFound;
@@ -84,7 +88,7 @@ class FakeApiServer {
 
   /// Starts a server, or returns `null` where sockets are unavailable.
   static Future<FakeApiServer?> tryStart([
-    FakeResponse Function(String path, String? query)? handler,
+    FutureOr<FakeResponse?> Function(String path, String? query)? handler,
   ]) async {
     if (!isSupported) {
       return null;
@@ -133,6 +137,13 @@ class FakeResponse {
     : status = HttpStatus.ok,
       contentType = 'application/json; charset=utf-8',
       isEmpty = false;
+
+  /// A non-JSON body with an explicit status and content type.
+  const FakeResponse.plain(
+    this.body, {
+    this.status = HttpStatus.internalServerError,
+    this.contentType = 'text/plain; charset=utf-8',
+  }) : isEmpty = false;
 
   final String body;
   final int status;

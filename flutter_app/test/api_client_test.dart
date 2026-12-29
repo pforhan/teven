@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teven_app/core/api/api_client.dart';
 import 'package:teven_app/core/api/api_exception.dart';
+import 'package:teven_app/core/api/token_store.dart';
 
 import 'support/fake_api_server.dart';
 
@@ -202,6 +205,233 @@ void main() {
             .get<Object?>('/api/thing', decode: (json) => json!),
         throwsA(isA<NetworkException>()),
       );
+    });
+  });
+
+  group('request shape', () {
+    test('post sends JSON body and method', () async {
+      await respondWith(
+        const FakeResponse.json('{"success":true,"data":{"id":1}}'),
+      );
+
+      await client.post<Object?>(
+        '/api/thing',
+        request: {'name': 'Acme', 'count': 2},
+        decode: (json) => json,
+      );
+
+      expect(server.lastMethod, 'POST');
+      expect(jsonDecode(server.lastBody!), {'name': 'Acme', 'count': 2});
+      expect(
+        server.lastHeaders?.value(HttpHeaders.contentTypeHeader),
+        contains('application/json'),
+      );
+    });
+
+    test('put sends JSON body and method', () async {
+      await respondWith(
+        const FakeResponse.json('{"success":true,"data":{"id":1}}'),
+      );
+
+      await client.put<Object?>(
+        '/api/thing/1',
+        request: {'name': 'Updated'},
+        decode: (json) => json,
+      );
+
+      expect(server.lastMethod, 'PUT');
+      expect(jsonDecode(server.lastBody!), {'name': 'Updated'});
+    });
+
+    test('query parameters are sent', () async {
+      await respondWith(
+        const FakeResponse.json('{"success":true,"data":{"ok":true}}'),
+      );
+
+      await client.get<Object?>(
+        '/api/thing',
+        query: {'a': '1', 'b': 'two words'},
+        decode: (json) => json,
+      );
+
+      expect(server.lastQuery, contains('a=1'));
+      expect(server.lastQuery, contains('b=two+words'));
+    });
+
+    test('attaches bearer token when present', () async {
+      server = (await FakeApiServer.tryStart(
+        (_, _) =>
+            const FakeResponse.json('{"success":true,"data":{"ok":true}}'),
+      ))!;
+      client = ApiClient(
+        TokenStore.inMemory(token: 'abc123'),
+        dio: Dio(BaseOptions(baseUrl: server.baseUrl)),
+      );
+
+      await client.get<Object?>('/api/thing', decode: (json) => json);
+
+      expect(server.lastHeaders?.value('authorization'), 'Bearer abc123');
+    });
+  });
+
+  group('2xx non-envelope success', () {
+    test('a bare JSON string body is returned as a scalar', () async {
+      await respondWith(const FakeResponse.json('"ok"'));
+
+      final value = await client.get<String>(
+        '/api/thing',
+        decode: (json) => json! as String,
+      );
+
+      expect(value, 'ok');
+    });
+  });
+
+  group('error mapping', () {
+    test('envelope 500 surfaces message, details, and status', () async {
+      await respondWith(
+        const FakeResponse.json(
+          '{"success":false,"data":{},'
+          '"error":{"message":"Boom","details":"stack"}}',
+          status: HttpStatus.internalServerError,
+        ),
+      );
+
+      await expectLater(
+        getRaw('/api/thing'),
+        throwsA(
+          isA<ApiRequestException>()
+              .having((e) => e.message, 'message', 'Boom')
+              .having((e) => e.details, 'details', 'stack')
+              .having((e) => e.statusCode, 'statusCode', 500),
+        ),
+      );
+    });
+
+    test(
+      'non-envelope 500 with a bare JSON string falls back to status message',
+      () async {
+        await respondWith(
+          const FakeResponse.json(
+            '"boom"',
+            status: HttpStatus.internalServerError,
+          ),
+        );
+
+        await expectLater(
+          getRaw('/api/thing'),
+          throwsA(
+            isA<ApiRequestException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'API request failed with status 500',
+                )
+                .having((e) => e.statusCode, 'statusCode', 500)
+                .having((e) => e.details, 'details', '"boom"'),
+          ),
+        );
+      },
+    );
+
+    test('non-JSON 500 is reported as not an API response', () async {
+      await respondWith(
+        const FakeResponse.plain(
+          'oops',
+          status: HttpStatus.internalServerError,
+        ),
+      );
+
+      await expectLater(
+        getRaw('/api/thing'),
+        throwsA(
+          isA<ApiRequestException>()
+              .having(
+                (e) => e.message,
+                'message',
+                contains('did not return an API response'),
+              )
+              .having((e) => e.statusCode, 'statusCode', 500),
+        ),
+      );
+    });
+  });
+
+  group('callbacks', () {
+    test('401 invokes onUnauthorized callback before throwing', () async {
+      await respondWith(
+        const FakeResponse.json(
+          '{"success":false,"data":{},'
+          '"error":{"message":"expired"}}',
+          status: HttpStatus.unauthorized,
+        ),
+      );
+      UnauthorizedException? seen;
+      client.onUnauthorized = (error) => seen = error;
+
+      await expectLater(
+        getRaw('/api/thing'),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      expect(seen, isNotNull);
+      expect(seen?.message, 'expired');
+    });
+
+    test('organization_disabled 403 invokes onOrganizationDisabled', () async {
+      await respondWith(
+        const FakeResponse.json(
+          '{"success":false,"data":{},'
+          '"error":{"message":"organization_disabled","details":"nope"}}',
+          status: HttpStatus.forbidden,
+        ),
+      );
+      OrganizationDisabledException? seen;
+      client.onOrganizationDisabled = (error) => seen = error;
+
+      await expectLater(
+        getRaw('/api/thing'),
+        throwsA(isA<OrganizationDisabledException>()),
+      );
+      expect(seen, isNotNull);
+      expect(seen?.details, 'nope');
+    });
+
+    test('ordinary 403 does not invoke onOrganizationDisabled', () async {
+      await respondWith(
+        const FakeResponse.json(
+          '{"success":false,"data":{},'
+          '"error":{"message":"Forbidden"}}',
+          status: HttpStatus.forbidden,
+        ),
+      );
+      OrganizationDisabledException? seen;
+      client.onOrganizationDisabled = (error) => seen = error;
+
+      await expectLater(
+        getRaw('/api/thing'),
+        throwsA(isA<ApiRequestException>()),
+      );
+      expect(seen, isNull);
+    });
+  });
+
+  group('cancellation', () {
+    test('cancelled request becomes NetworkException', () async {
+      server = (await FakeApiServer.tryStart((_, _) async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        return const FakeResponse.json('{"success":true,"data":{"ok":true}}');
+      }))!;
+      client = clientFor(server);
+      final token = CancelToken();
+
+      final future = client.get<Object?>(
+        '/api/slow',
+        decode: (json) => json,
+        cancelToken: token,
+      );
+      token.cancel('stop');
+
+      await expectLater(future, throwsA(isA<NetworkException>()));
     });
   });
 }

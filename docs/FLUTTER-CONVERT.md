@@ -38,9 +38,9 @@ New and non-conversion work is tracked in the [`TODO*.md`](TODO.md) files. This 
 
 ## Phase 11 — Tests (deferred, post-conversion)
 
-The React app had **zero** tests, so there is no existing specification to lean on — task 10.3 deletes the last of the original behaviour. Phase 1 onward therefore writes tests **as each layer is built** (see the per-task test tasks), and Phase 12 is where the integration and UI suites live.
+The React app had **zero** tests, so there is no existing specification to lean on — task 10.3 deletes the last of the original behaviour. Phase 1 onward therefore writes tests **as each layer is built** (see the per-task test tasks), and Phase 11 is where the integration and UI suites live.
 
-The distinction: per-task tests cover logic whose behaviour is not obvious from reading it — response-shape handling, permission semantics, date arithmetic, query defaults. Anything whose correct behaviour is visible at the call site does not need one.
+The distinction: per-task tests cover logic whose behavior is not obvious from reading it — response-shape handling, permission semantics, date arithmetic, query defaults. Anything whose correct behavior is visible at the call site does not need one.
 
 Status snapshot (2026-12-28, updated with owner decisions):
 
@@ -50,16 +50,9 @@ Status snapshot (2026-12-28, updated with owner decisions):
 - [x] **11.2** Integration tests for login → context fetch → authenticated call, per `../AGENTS.md` expectations.
   - Status: done for the decided scope (no separate integration harness).
   - Context: 11.1 scoped this to Chrome-driven tests, which 11.6 covers. The login → context fetch → authenticated call flow is already exercised in pieces by `flutter_app/test/auth_controller_test.dart`, `flutter_app/test/api_client_test.dart`, and router/widget tests that boot through the auth harness. If a single end-to-end case is wanted later, add it as a normal widget test that runs under the existing VM/Chrome suites.
-- [ ] **11.3** Broaden `ApiClient` coverage beyond task 1.19 — currently the five response-shape cases only.
-  - Status: not done (description stale; partial coverage exists).
-  - Context: `flutter_app/test/api_client_test.dart` now has 11 cases covering success envelope unwrap, failure envelope with `data:{}` (message/details/status), non-envelope 403 rejection, 401 envelope -> `UnauthorizedException`, 401 with no parsable body, SPA `index.html` fallback rejection, malformed JSON with JSON content-type, 204 delete, 204 on a read that expected data, and connection refused -> `NetworkException`. Add tests for the remaining gaps:
-    - POST/PUT request body JSON encoding and content sent to server.
-    - Query parameter encoding/passing.
-    - 2xx bare-string acknowledgement / raw non-envelope success path (the path accepted for non-JSON `text/plain`/bare responses).
-    - 4xx/5xx non-envelope and envelope error mapping (including `mapError`).
-    - Timeout/cancellation path surfaced as `NetworkException`/expected API exception.
-    - `onUnauthorized` callback invoked for 401 responses.
-    - `onOrganizationDisabled` callback invoked for org-disabled 403 (and no callback for ordinary 403).
+- [x] **11.3** Broaden `ApiClient` coverage beyond task 1.19 — currently the five response-shape cases only.
+  - Status: done.
+  - Context: `flutter_app/test/api_client_test.dart` now covers the original response-shape cases plus the previously listed gaps: POST/PUT JSON body encoding and content-type, query parameter encoding, bearer-token attachment, 2xx bare JSON string scalar success path, envelope 500 mapping, non-envelope 500 bare JSON string fallback, non-JSON 500 "not an API response" mapping, 401 `onUnauthorized` callback, org-disabled 403 `onOrganizationDisabled` callback (and no callback for ordinary 403), and cancelled request -> `NetworkException`. Test support (`flutter_app/test/support/fake_api_server.dart`) was extended to capture headers and allow async handlers for cancellation coverage.
 - [x] **11.4** Widget tests for the permission guard and the responsive list.
   - Status: done (existing coverage is sufficient).
   - Context: `flutter_app/test/responsive_list_view_test.dart` covers `ResponsiveListView` (desktop table, mobile card, tablet, empty state, hover/revealed actions, long-content wrapping, no-actions column, sortable headers, mobile sort control) — task 4.12 coverage. `flutter_app/test/router_test.dart` has a `permission guard` group covering missing-permission redirect and either-scope access for `/users/create` and `/users/edit`. Permission gating is router logic (`flutter_app/lib/routing/app_router.dart`), not a separate `PermissionGuard` widget.
