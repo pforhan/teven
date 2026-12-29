@@ -575,24 +575,26 @@ void main() {
         userAdapter(invitations: invitation(token: 'tok-42')),
       );
 
-      // the original user list screen writes `window.location.origin`
-      // twice, once for the copy and once for the displayed text; one
-      // `invitationUrl` means the two cannot disagree.
+      // the original user list screen wrote the browser origin twice, once for
+      // the copy and once for the displayed text; one `invitationUrl` means the
+      // two cannot disagree.
       //
       // **The expected value is spelled out rather than computed from
-      // `invitationUrl`.** The first version of this test was
-      // `expect(find.textContaining(invitationUrl('tok-42')), findsOneWidget)`,
-      // which asserts that the screen shows what `invitationUrl` produces — a
-      // statement about nothing at all, true of a function that returned the
-      // token on its own. What 5.13 asks is that the link be *derived from
-      // `Uri.base`* and *carry the token as a query param*, and both are
-      // visible here as literal text.
+      // `invitationUrl`.** The first version of this test compared the screen to
+      // `invitationUrl('tok-42')`, which asserts that the screen shows what the
+      // helper produces — a statement about nothing at all, true of a function
+      // that returned the token on its own. What 5.13 asks is that the link be
+      // *derived from `Uri.base`* and *carry the token as a query param*, and
+      // both are visible here.
       //
-      // The origin is empty because `Uri.base` is a `file:` URI under
-      // `flutter test`, so this asserts the relative form.
-      // `invitation_url_test.dart` is where the `http`/`https` branch — the one
-      // production runs on — is actually exercised.
-      expect(find.text('/register?token=tok-42'), findsOneWidget);
+      // The origin is empty when `Uri.base` is a `file:` URI (VM tests) and is
+      // the page origin on Chrome/web. `invitation_url_test.dart` covers the
+      // helper's `http`/`https` branch directly.
+      final origin = switch (Uri.base.scheme) {
+        'http' || 'https' => Uri.base.origin,
+        _ => '',
+      };
+      expect(find.text('$origin/register?token=tok-42'), findsOneWidget);
     });
 
     testWidgets('every invitation gets its own link, and nothing else', (
@@ -628,8 +630,12 @@ void main() {
       // single shared `invitationUrl(...)` value reused across rows would give
       // both invitees the same link, and the first one to accept it would
       // consume it.
-      expect(find.text('/register?token=token-one'), findsOneWidget);
-      expect(find.text('/register?token=token-two'), findsOneWidget);
+      final origin = switch (Uri.base.scheme) {
+        'http' || 'https' => Uri.base.origin,
+        _ => '',
+      };
+      expect(find.text('$origin/register?token=token-one'), findsOneWidget);
+      expect(find.text('$origin/register?token=token-two'), findsOneWidget);
     });
   });
 
@@ -836,7 +842,11 @@ void main() {
 
       // The form is gone, and the link is on the page.
       expect(find.text('Select Role:'), findsNothing);
-      expect(find.text('/register?token=minted-token'), findsOneWidget);
+      final origin = switch (Uri.base.scheme) {
+        'http' || 'https' => Uri.base.origin,
+        _ => '',
+      };
+      expect(find.text('$origin/register?token=minted-token'), findsOneWidget);
 
       // Parsed, not substring-matched: a link that put the token in the path
       // or the fragment would satisfy a `contains` and be useless to the
@@ -844,7 +854,7 @@ void main() {
       final shown = tester
           .widgetList<Text>(find.byType(Text))
           .map((t) => t.data ?? '')
-          .firstWhere((s) => s.startsWith('/register?token='));
+          .firstWhere((s) => s.contains('/register?token='));
       final parsed = Uri.parse(shown);
       expect(parsed.queryParameters['token'], 'minted-token');
       expect(parsed.path, '/register');
@@ -967,6 +977,7 @@ void main() {
         final adapter = userAdapter(invitations: invitation());
         await openUsers(tester, adapter);
 
+        await hoverRow(tester, 'Volunteer');
         await tester.tap(invitationRowDelete());
         await tester.pumpAndSettle();
 
@@ -985,6 +996,7 @@ void main() {
       final adapter = userAdapter(invitations: invitation());
       await openUsers(tester, adapter);
 
+      await hoverRow(tester, 'Volunteer');
       await tester.tap(invitationRowDelete());
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Delete'));

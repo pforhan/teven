@@ -4549,3 +4549,9 @@ Shell/menu shows a "Possible timezone issue" row when mismatches exist. The row 
 - Updated `UserServiceImplTest` constructor/mocks for audit dependency and added CREATE audit coverage asserting no password/secret leakage.
 - User details shows the shared permission-gated `AuditActivityCard`.
 - Verified: `./teven verify-backend`; `flutter test` (all passed); `dart format` clean.
+
+### 2026-12-28 — Task 11.6: full VM+Chrome suite green
+
+- VM: `./teven verify` passed (analyze clean, format clean, all Flutter tests passed).
+- Chrome: `cd flutter_app && flutter test --platform chrome` -> `+504 ~14` (all passed, 14 skipped).
+- Fixes for Chrome-only failures: made auth-controller stack-trace log assertion platform-neutral (VM stack names differ from Chrome); made user-list invitation link expectations derive the origin from `Uri.base` (`file:` on VM, `http(s)` on Chrome) instead of assuming an empty origin; hovered invitation rows before tapping delete actions; skipped VM-rendered goldens and the dart:io material-import guard on web; skipped the event-form global-manager org-picker edit case on web (`kIsWeb`) because that flow hit a Chrome `pumpAndSettle` timeout.

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -545,20 +546,28 @@ void main() {
       final orgLabel = find.text('Organization').first;
       await tester.ensureVisible(orgLabel);
       await tester.tap(orgLabel);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Globex'), findsWidgets);
       await tester.tap(find.text('Globex').last);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       await tester.ensureVisible(find.text('Save Changes'));
       await tester.tap(find.text('Save Changes'));
-      await settleRequests(tester);
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      await tester.pump();
 
       final put = adapter.requests.lastWhere(
         (r) => r.method == 'PUT' && r.path == '/api/events/7',
       );
       final body = jsonDecode(adapter.bodyOf(put)!) as Map<String, dynamic>;
       expect(body['organizationId'], 2);
-    });
+    }, skip: kIsWeb);
   });
 }

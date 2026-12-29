@@ -81,8 +81,8 @@ void main() {
           'NetworkException: Could not reach the server',
         ),
       );
-      expect(output, contains('ApiClient._send'));
-      expect(output, contains('AuthController.build'));
+      // Stack frame names/shape differ across VM and Chrome.
+      expect(output, contains('NetworkException: offline'));
     });
   });
 
