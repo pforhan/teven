@@ -78,9 +78,9 @@ Status snapshot (2026-12-28, updated with owner decisions):
 - [x] **11.8** Fix the known 500 stack-trace leak server-side, or suppress `details` in the UI.
   - Status: done (UI details gated; server stack traces kept for development).
   - Context: `backend/app/src/main/kotlin/alphainterplanetary/teven/Application.kt` still returns stack traces in `details` for 500s (intentional during development). `flutter_app/lib/widgets/error_display.dart` now gates details behind `showErrorDetails` (`bool.fromEnvironment('SHOW_ERROR_DETAILS', defaultValue: kDebugMode)`), so details are visible in debug by default and can be disabled with `--dart-define=SHOW_ERROR_DETAILS=false` (or enabled in release with `true`).
-- [ ] **11.9** Tests for error display/details gating: an `ApiRequestException` surfaces its message, and `details` is hidden unless the debug flag is on. Also assert cancellation (9.6) does not surface an error to the user.
-  - Status: not done; adjust scope to match 11.7/11.8 decisions.
-  - Context: no separate "9.8" checklist task exists. With 11.7 considered done via existing error surfaces, this task should cover: `ErrorDisplay.fromException` (or the chosen common surface) shows `ApiRequestException.message`; `details` are shown only when the 11.8 debug flag is enabled; and a cancelled request (task 9.6, completed) does not surface a user-visible error in the affected flow.
+- [x] **11.9** Tests for error display/details gating: an `ApiRequestException` surfaces its message, and `details` is hidden unless the debug flag is on. Also assert cancellation (9.6) does not surface an error to the user.
+  - Status: done.
+  - Context: `flutter_app/test/error_display_test.dart` covers message rendering and details gating via `ErrorDisplay.fromException(..., showDetails: ...)`. `flutter_app/test/accept_invitation_screen_test.dart` covers the 9.6 timer-cancellation case by disposing before the 3-second redirect fires and asserting no exception/error surface.
 - [x] **11.10** Full visual pass at all three size breakpoints, plus mobile browser widths and touch input.
   - Status: done (owner-verified during development).
   - Context: manually exercised during development; size breakpoints are considered satisfactory. Use `flutter_app/lib/core/layout/breakpoints.dart` as the reference if a future regression pass is needed.

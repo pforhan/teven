@@ -158,6 +158,36 @@ void main() {
       expect(currentPath(container), AppRoutes.login);
     });
 
+    testWidgets(
+      'disposing before the redirect timer fires does not surface an error',
+      (tester) async {
+        await _pumpRegister(
+          tester,
+          '/register?token=abc123',
+          adapter: invitationAdapter(),
+        );
+
+        await _fillForm(tester);
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Accept Invitation'),
+        );
+        await settleRequests(tester);
+
+        expect(
+          find.text('Invitation accepted and user created.'),
+          findsOneWidget,
+        );
+
+        // 9.6: the redirect timer is cancelled on dispose.
+        await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('Error:'), findsNothing);
+      },
+    );
+
     testWidgets('the credentials entered are what gets posted', (tester) async {
       final adapter = invitationAdapter();
       await _pumpRegister(tester, '/register?token=abc123', adapter: adapter);
