@@ -1,6 +1,16 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api/api_exception.dart';
+
+/// Whether server-provided error details are shown in the UI.
+///
+/// Defaults to debug/profile-friendly builds (`kDebugMode`). Override at build
+/// time with `--dart-define=SHOW_ERROR_DETAILS=true` or `false`.
+const bool showErrorDetails = bool.fromEnvironment(
+  'SHOW_ERROR_DETAILS',
+  defaultValue: kDebugMode,
+);
 
 /// A failure to show the user: a summary, plus details behind a disclosure.
 ///
@@ -10,27 +20,41 @@ import '../core/api/api_exception.dart';
 /// Shared rather than per-screen, because the React original is shared and
 /// every form in Phase 5 needs the same treatment.
 class ErrorDisplay extends StatelessWidget {
-  const ErrorDisplay({super.key, required this.message, this.details});
+  const ErrorDisplay({
+    super.key,
+    required this.message,
+    this.details,
+    this.showDetails = showErrorDetails,
+  });
 
   /// Builds from an API exception, showing [ApiException.details] when present.
   ///
-  /// Note `Application.kt` puts `cause.stackTraceToString` in `details` on a
-  /// 500, so server internals reach the client. The original app showed them
-  /// behind a toggle and so does this; suppressing them is still an open
-  /// question.
-  factory ErrorDisplay.fromException(ApiException error) =>
-      ErrorDisplay(message: error.message, details: error.details);
+  /// `Application.kt` puts `cause.stackTraceToString` in `details` on a 500,
+  /// so server internals may reach the client. Details are only shown when
+  /// [showErrorDetails] is enabled.
+  factory ErrorDisplay.fromException(
+    ApiException error, {
+    bool showDetails = showErrorDetails,
+  }) => ErrorDisplay(
+    message: error.message,
+    details: error.details,
+    showDetails: showDetails,
+  );
 
   final String message;
   final String? details;
 
+  /// Whether the details toggle is available. Defaults to [showErrorDetails].
+  final bool showDetails;
+
   @override
   Widget build(BuildContext context) {
-    if (details == null || details!.isEmpty) {
+    final details = this.details;
+    if (!showDetails || details == null || details.isEmpty) {
       return _Banner(message: message);
     }
 
-    return _DisclosureBanner(message: message, details: details!);
+    return _DisclosureBanner(message: message, details: details);
   }
 }
 
