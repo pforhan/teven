@@ -56,22 +56,18 @@ Status snapshot (2026-12-28, updated with owner decisions):
 - [x] **11.4** Widget tests for the permission guard and the responsive list.
   - Status: done (existing coverage is sufficient).
   - Context: `flutter_app/test/responsive_list_view_test.dart` covers `ResponsiveListView` (desktop table, mobile card, tablet, empty state, hover/revealed actions, long-content wrapping, no-actions column, sortable headers, mobile sort control) — task 4.12 coverage. `flutter_app/test/router_test.dart` has a `permission guard` group covering missing-permission redirect and either-scope access for `/users/create` and `/users/edit`. Permission gating is router logic (`flutter_app/lib/routing/app_router.dart`), not a separate `PermissionGuard` widget.
-- [ ] **11.5** Golden tests for the calendar month grid, day view, view event, and create/edit event forms.
-  - Status: not done (month grid only).
-  - Context: existing golden coverage is `flutter_app/test/golden/calendar_month_grid_golden_test.dart` with baseline `flutter_app/test/goldens/calendar_month_grid_june_2025.png`. Recommended missing goldens (add as deterministic fixed-viewport tests, following the month-grid pattern):
-    - Event day view (`EventDayScreen`) with a few events (including overlap/empty-space case if practical).
-    - Event details/view screen (`EventDetailsScreen`) in a populated state.
-    - Create event form (`EventFormScreen` create mode) initial/default state.
-    - Edit event form (`EventFormScreen` edit mode) loaded-populated state.
-    - Optional but useful: one mobile-width variant for day view or event form if layout differs materially.
+- [x] **11.5** Golden tests for the calendar month grid, day view, view event, and create/edit event forms.
+  - Status: done.
+  - Context: golden coverage now includes month grid (`flutter_app/test/golden/calendar_month_grid_golden_test.dart`, `flutter_app/test/goldens/calendar_month_grid_june_2025.png`) and event screens (`flutter_app/test/golden/event_screens_golden_test.dart` with baselines `event_day_view.png`, `event_details_view.png`, `event_create_form.png`, `event_edit_form.png`). All goldens are VM-rendered baselines and skip on web (`kIsWeb`) to avoid platform pixel drift.
 - [ ] **11.6** Ensure the suite runs on both VM and Chrome. **Partly done:** `flutter test` and `flutter test --platform chrome` both work; the socket-based tests skip on web because `dart:io`'s `HttpServer` is unavailable there — they skip explicitly rather than passing vacuously. Every widget test added in Phases 3–7 has been verified on both, and two failure classes found only on Chrome are now written down in the Phase 7 entry of `FLUTTER-CONVERT-NOTES.md`. **Not done:** a green full-suite Chrome run — see that entry for the counts and what is still unowned.
-  - Status: partly done; needs a current full-suite Chrome result.
+  - Status: partly done; VM suite is green, Chrome has remaining unowned failures.
+  - Current run (2026-12-28):
+    - VM: `./teven verify` passed (analyze clean, format clean, all Flutter tests passed).
+    - Chrome: `cd flutter_app && flutter test --platform chrome` -> `+493 ~7 -10` (10 failures). Two web-incompatible cases were explicitly skipped: `test/material_import_guard_test.dart` (dart:io filesystem access, VM-only) and golden baselines (`test/golden/*`, VM-rendered). Remaining Chrome failures observed in that run: `auth_controller_test.dart` boot/network-failure case, `event_form_test.dart` org picker (9.16/9.17) case, 5 `user_list_screen_test.dart` invitation/link cases, and the two now-skipped categories above. Some failures reported only `Test failed. See exception logs above.` with no stack trace (known Chrome issue; see notes).
   - What needs to be done:
-    1. Run the full Flutter suite on VM: `./teven verify` (or `cd flutter_app && flutter test`).
-    2. Run the full Flutter suite on Chrome: `cd flutter_app && flutter test --platform chrome`.
-    3. If failures appear, hook `FlutterError.onError` in the failing test/debug path as needed; Chrome can report `Test failed. See exception logs above.` with an empty stack trace (documented in `docs/FLUTTER-CONVERT-NOTES.md`, "2026-10-18 — Phase 7...", section "The Chrome run, and a bug this log has been describing for three phases without naming").
-    4. Fix or explicitly skip (with reason) any remaining web-only failures; do not leave silent/vacuous passes.
-    5. Record the final passing command(s) and counts in `FLUTTER-CONVERT-NOTES.md`, then mark this task done.
+    1. Re-run full Chrome suite after the skip fixes: `cd flutter_app && flutter test --platform chrome`.
+    2. Debug remaining Chrome failures (hook `FlutterError.onError` where needed) and fix or explicitly skip with reason.
+    3. Record the final passing command(s) and counts in `FLUTTER-CONVERT-NOTES.md`, then mark this task done.
 - [x] **11.7** Add an app-level error boundary surfacing `ApiException.details`. **Note:** `Application.kt:55-75` returns `cause.stackTraceToString()` in `error.details` on 500s, so server internals reach the client. Consider rendering `details` only behind a debug flag.
   - Status: done for current development needs.
   - Context: API errors are surfaced to users through existing UI error paths (`ErrorDisplay.fromException` in `flutter_app/lib/widgets/error_display.dart`, `FormCard`, and screen/list-specific handlers) rather than a single global Flutter error boundary. This is considered sufficient while the app is in development and server stack traces are intentionally useful. The old "9.8" reference in notes was not a checklist task; if a true global Flutter `ErrorWidget.builder`/uncaught-zone boundary is wanted later, track it as a new task.

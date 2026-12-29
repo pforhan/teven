@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -113,5 +114,5 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('../goldens/calendar_month_grid_june_2025.png'),
     );
-  });
+  }, skip: kIsWeb);
 }

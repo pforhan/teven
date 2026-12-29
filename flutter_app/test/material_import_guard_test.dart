@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Guards the material_ui migration (Flutter 3.50 deprecates
@@ -12,6 +13,15 @@ import 'package:flutter_test/flutter_test.dart';
 /// the allowlist must be updated deliberately (and the compatibility bridge /
 /// legacy-Material wrappers revisited) rather than growing by accident.
 void main() {
+  if (kIsWeb) {
+    test(
+      'material import guard requires VM filesystem',
+      () {},
+      skip: 'dart:io filesystem not available on web',
+    );
+    return;
+  }
+
   const materialImport = "package:flutter/material.dart";
 
   // Resolved pub-cache packages that currently import flutter/material.dart.
